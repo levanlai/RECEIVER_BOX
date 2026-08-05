@@ -1,0 +1,33 @@
+{
+	"folders": [
+		{
+			"path": "."
+		},
+		{
+			"path": "C:/Users/Lenovo/AppData/Local/Programs/DREAM/SamVS-C/include"
+		}
+	],
+	"settings": {
+		"files.associations": {
+			"*.txt": "cmake-cache",
+			"trace.h": "c",
+			"system.h": "c",
+			"sys_i2c_bk9532.h": "c",
+			"dreamboards.h": "c",
+			"sys5000.h": "c",
+			"presets.h": "c",
+			"globalpresets.h": "c",
+			"sys_i2c.h": "c",
+			"midictrl.h": "c",
+			"uart.h": "c",
+			"dspdesigner.h": "c",
+			"sys_io.h": "c",
+			"config.h": "c",
+			"bk9532.h": "c",
+			"user_adc.h": "c",
+			"lib.h": "c",
+			"spdif.h": "c",
+			"utils.h": "c"
+		}
+	}
+}

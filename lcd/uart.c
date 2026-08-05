@@ -11,6 +11,7 @@
 #include "../biquad.h"
 #include "../config.h"
 #include "../bk9532/bk9532.h"
+#include "../sys/sys_io.h"
 
 //20,30,50,70,100,120,140,170,200,210,220,225,230,235,240,245,250
 //WORD arr_delay[17] = {0x0,0x0590,0x10B1,0x1BD3,0x2C85,0x37A6,0x42C7,0x5379,0x642B,0x69BC,0x6F4D,0x7215,0x74DD,0x77A6,0x7A6E,0x7D36,0x7FFF};
@@ -222,10 +223,8 @@ void uart_cmd_parse(WORD cmd, WORD value,WORD iInit)
 				//TRACE("CMD_MIC2_VOL %d",value);
 				valueConvert=cmd_execute(cmd,value,iInit,FALSE,0);
 				if(myData.Mic_Control_link)
-					cmd_execute(CMD_MIC_1_VOL,value,iInit,TRUE,valueConvert);
-				
-				break;	
-			
+					cmd_execute(CMD_MIC_1_VOL,value,iInit,TRUE,valueConvert);				
+				break;				
 			case CMD_MIC_1_ECHO:
 				valueConvert=cmd_execute(cmd,value,iInit,FALSE,0);
 				if(myData.Mic_Control_link)
@@ -412,22 +411,18 @@ void uart_cmd_parse(WORD cmd, WORD value,WORD iInit)
 					_FBCancel_SetMode( dsp[DSP3_FBC], 1);// Mode: 0=fast detect, 1=default mode, 2=slowest detect
 					_MixPA_FreqShifter_OnOff(dsp[DSP1_LIVEMIC], dsp1pcs[2], TURN_ON); // value (0=OFF else ON)
 					_MixPA_FreqShifter_OnOff(dsp[DSP2_LIVEMIC], dsp2pcs[2], TURN_ON); // value (0=OFF else ON)
-
-					//set_Mute_value(TRUE);
 				}else
 				{
 					_FBCancel_Bypass( dsp[DSP3_FBC], FBC_OFF);	// bypass: 0=normal work, 1=bypass all notch filters
 					_MixPA_FreqShifter_OnOff(dsp[DSP1_LIVEMIC], dsp1pcs[2], TURN_OFF); // value (0=OFF else ON)
 					_MixPA_FreqShifter_OnOff(dsp[DSP2_LIVEMIC], dsp2pcs[2], TURN_OFF); // value (0=OFF else ON)
-
-					//set_Mute_value(FALSE);
 				}
 			 	break;
 			case CMD_CONTROL_LINK:
 				if(!iInit)
 				{
 					iNeedSaveFlash=TRUE;
-					myData.Mic_Control_link=value;
+					myData.Mic_Control_link=value;					
 				}
 				break;	
 			case CMD_AUTO_POWEROFF:
@@ -439,12 +434,16 @@ void uart_cmd_parse(WORD cmd, WORD value,WORD iInit)
 				break;
 			case CMD_OUTPUT:
 				TRACE("CMD_OUTPUT value= %d",value);
+				#if ENABLE_SWITCH
+				set_Switch_value(value,iInit);
+				#endif
 				if(!iInit)
 				{
 					iNeedSaveFlash=TRUE;
 					output_mode=value;
 					flash_save_Output(value);
 				}		
+
 				setGainOutput();		
 			 	break;	
 			case CMD_SAVE:

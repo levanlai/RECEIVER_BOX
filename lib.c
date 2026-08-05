@@ -125,18 +125,10 @@ void SysVarInit(void)
    
     uart_cmd_parse(CMD_MIC_MASTER,myData.Mic_Master,TRUE);
 
-    //lai
-//    _LiveMic_Biquad_OnOff( dsp[DSP4_LIVEMIC], dsp4pcs[2], TURN_ON ); 
 	for(i = 0; i < PEQ_BANDS_MAX_MIKE; i++)
 	{
-    //    rc= biquad_cmd_EQ(CMD_MIKE_T_0+i,myData.filterParamsMike[i].biqType);
-    //    TRACE("result biqType=%x",rc);
         rc= biquad_cmd_EQ(CMD_MIKE_G_0+i,myData.filterParamsMike[i].dBGain);
-        TRACE("result dBGain=%x",rc);
-    //    rc= biquad_cmd_EQ(CMD_MIKE_F_0+i,myData.filterParamsMike[i].f0);
-    //    TRACE("result f0=%x",rc);
-    //    rc= biquad_cmd_EQ(CMD_MIKE_Q_0+i,myData.filterParamsMike[i].Q);
-    //    TRACE("result Q=%x",rc);
+        //TRACE("result dBGain=%x",rc);
     }
     uart_cmd_parse(CMD_OUTPUT,output_mode,TRUE);
 }
@@ -400,11 +392,7 @@ DWORD ConvertValueToSAM(DWORD value,WORD cmd)
     {       
         if(cmd==CMD_MASTER_VOL)
         {   
-            // DWORD diff=0;
-            // if(myData.Output==OUTPUT_LINEIN)
-            //     diff=UI_MASTER_VOLUME_DIFF;
-            // valueConvert=convertInRange(cmd,value,(DWORD)UI_VALUE_MIN,(DWORD)UI_VALUE_MID,(DWORD)UI_VALUE_MAX,(DWORD)UI_MASTER_VOLUME_MIN+diff,(DWORD)UI_MASTER_VOLUME_MID+diff,(DWORD)UI_MASTER_VOLUME_MAX+diff);
-            if(output_mode==OUTPUT_LINEIN)
+           if(output_mode==OUTPUT_LINEIN)
                 valueConvert=convertInRange(cmd,value,(DWORD)UI_VALUE_MIN,(DWORD)UI_VALUE_MID,(DWORD)UI_VALUE_MAX,(DWORD)UI_MASTER_VOLUME_MIN_LINE,(DWORD)UI_MASTER_VOLUME_MID_LINE,(DWORD)UI_MASTER_VOLUME_MAX_LINE);
             else    
                 valueConvert=convertInRange(cmd,value,(DWORD)UI_VALUE_MIN,(DWORD)UI_VALUE_MID,(DWORD)UI_VALUE_MAX,(DWORD)UI_MASTER_VOLUME_MIN_MIC,(DWORD)UI_MASTER_VOLUME_MID_MIC,(DWORD)UI_MASTER_VOLUME_MAX_MIC);

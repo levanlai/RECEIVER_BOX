@@ -3,11 +3,13 @@
 //#define _TARGET_CLASS_5xxx
 #define _TARGET_IC      5504
 
-#define FW_VERSION      11
+#define FW_VERSION      15
 
 #define ENABLE_USB         1//1 //tắt để tránh lỗi plugin/plugout usb
 #define ENABLE_MUTE        0
+#define ENABLE_SWITCH        1
 #define _USE_GLOBAL_PRESET 1
+#define ENABLE_SLEEP_BK         1
 
 #define UART_BAUDRATE                           115200//(57600) //supported are 31250, 38400 or 57600
 #define UART1					(0x00)			
@@ -57,11 +59,17 @@ log⁡(a)=b có nghĩa là 10^b=a
 #define GAIN_MIN_START    -200 // dB
 #define GAIN_OUT_VOLUME_MIN_START    -400 // dB
 
+
+#if ENABLE_SWITCH
+#define UI_MASTER_VOLUME_MIN_MIC       GAIN_MIN_START
+#define UI_MASTER_VOLUME_MID_MIC      2 
+#define UI_MASTER_VOLUME_MAX_MIC      120  
+#else
 #define UI_MASTER_VOLUME_MIN_MIC    GAIN_OUT_VOLUME_MIN_START //GAIN_MIN
 #define UI_MASTER_VOLUME_MID_MIC      -120  
 #define UI_MASTER_VOLUME_MAX_MIC      0  
-
-#define UI_MASTER_VOLUME_MIN_LINE       -200
+#endif
+#define UI_MASTER_VOLUME_MIN_LINE       GAIN_MIN_START
 #define UI_MASTER_VOLUME_MID_LINE      0 
 #define UI_MASTER_VOLUME_MAX_LINE      120
 

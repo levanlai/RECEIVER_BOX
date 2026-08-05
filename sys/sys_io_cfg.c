@@ -7,6 +7,7 @@
 
 extern void delayMsec(WORD ms);
 extern WORD iMuteState;
+extern WORD	output_mode;
 #define SET_DIR_INPUT(port,pin)      _andio(IO_PORT_DIR(port), ~(1 << pin))
 #define SET_DIR_OUTPUT(port,pin)     _orio (IO_PORT_DIR(port),  (1 << pin))
 
@@ -17,6 +18,9 @@ extern WORD iMuteState;
 
 #define Mute_PORT             2
 #define Mute_PIN              2//0: unmute, 1: mute
+
+#define SW_PORT             0
+#define SW_PIN              2//0: MIC, 1: LINE
 
 //xem config trong file ProgRef5000
 // void sys_io_i2c_init(void)
@@ -122,6 +126,9 @@ void sys_io_gpio_init(void)
 {    
     SET_DIR_OUTPUT(Mute_PORT,Mute_PIN);
     set_Mute_value(TRUE);
+
+    SET_DIR_OUTPUT(SW_PORT,SW_PIN);
+   // IO_HIGH_BIT(SW_PORT,SW_PIN);
 }
 
 void sys_io_audio_init(void)
@@ -164,8 +171,7 @@ void sys_io_init(void)
     /* Initialize the system I/O pins */
     sys_io_gpio_init();
     sys_io_i2c_init();
-    sys_io_audio_init();
-    //_orio(PRM2PORT, (((1<<15)|(1<<8))|((1<<2)|(1<<1)|(1<<0))));
+    //sys_io_audio_init();    
 }
 void sys_timer0_init(void)
 {
@@ -199,4 +205,60 @@ void set_Mute_value(WORD value)
         iMuteState=value;
         TRACE("set_Mute_value=%d",value);
     }
+}
+
+void set_Switch_value(WORD value,WORD init)
+{
+    if(output_mode!=value || init)
+    {       
+        set_Mute_value(TRUE);
+        delayMsec(20);
+        if(value)
+            IO_HIGH_BIT(SW_PORT,SW_PIN);
+        else   
+            IO_LOW_BIT(SW_PORT,SW_PIN);
+        
+        output_mode=value;
+        TRACE("set_Switch_value=%d",value);
+        delayMsec(20);
+        set_Mute_value(FALSE);
+    }
+}
+/**
+ * @brief Hàm tắt các chân Audio Clocks và Data để chống bụp khi tắt nguồn
+ */
+void sys_io_audio_turn_off_clocks_and_data(void)
+{
+    // 1. Dừng bộ phát xung clock bằng cách set bit ResFrame (Bit 5 = 1) 
+    // trên cổng DIGITAL_AUDIO_CONFIG_PORT (0x15)
+   // _orio(DIGITAL_AUDIO_CONFIG_PORT, (1 << 5));//không tắt clock,nếu tắt thì chân RX không truyền data
+
+    // 2. Chuyển các chân SAM-CKOUT, SAM-WSBD, SAM-CLBD thành chế độ Input (Hi-Z)
+    // - Clear Bit 8 (FSREADn) để đặt WSBD và CLBD thành Input
+    // - Clear Bit 11 (MCREADn) để đặt CKOUT thành Input
+    //_andio(DIGITAL_AUDIO_CONFIG_PORT, ~((1 << 8) | (1 << 11)));
+    // 3. Tắt chân dữ liệu SAM-DABD0 (P2.15)
+    // - Trả chân P2.15 từ Primary function (DABD0) về GPIO thông thường
+    _andio(PRM2PORT, ~(1 << 15));
+    // - Cấu hình P2.15 làm Output
+    SET_DIR_OUTPUT(2, 15);
+    // - Kéo chân P2.15 xuống mức Logic Thấp (0) để tránh trôi nổi nhiễu
+    IO_LOW_BIT(2, 15);
+    
+    //TRACE("Audio clocks and data turned OFF");
+}
+/**
+ * @brief Hàm bật lại Clocks và Data sau khi mở nguồn ổn định
+ */
+void sys_io_audio_turn_on_clocks_and_data(void)
+{
+    // 1. Cấu hình lại chân P2.15 về chức năng chính là phát dữ liệu DABD0
+    //_orio(PRM2PORT, (1 << 15));
+    sys_io_audio_init();    
+    // 2. Cấu hình các chân SAM-CKOUT, SAM-WSBD, SAM-CLBD làm Output cấp clock cho DAC
+    // - Set Bit 8 (FSREADn = 1) và Bit 11 (MCREADn = 1) trên DIGITAL_AUDIO_CONFIG_PORT (0x15)
+    //_orio(DIGITAL_AUDIO_CONFIG_PORT, ((1 << 8) | (1 << 11)));
+    // 3. Cho phép bộ phát xung clock hoạt động bằng cách xóa bit ResFrame (Bit 5 = 0)
+   // _andio(DIGITAL_AUDIO_CONFIG_PORT, ~(1 << 5));
+    //TRACE("Audio clocks and data turned ON");
 }

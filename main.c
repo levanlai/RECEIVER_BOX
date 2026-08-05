@@ -24,10 +24,12 @@ WORD power_button_last_state = !SYS_POWER_BUTTON_ACTIVED;
 DWORD delay = 0;
 WORD cnt_SilenceDetect=0;
 WORD cnt_AutoPowerOff=0;
-//power on mic chạy bt trong 3p, sau 3p thì check slepp chu kỳ 5s (5s slepp, 5s scan, nếu kết nối thì ko sleep)-> giảm được 50mA (bt tốn 95mA, sleep còn 45mA)
+#if ENABLE_SLEEP_BK
+//power on mic chạy bt trong 3p, sau 3p thì check slepp chu kỳ 5s (5s slepp, 5s scan, nếu kết nối thì ko sleep)
 WORD cnt_checkSleepMic=0;
 WORD iCheckSleepMic=MIC_WAIT;
 WORD iHasTurnModeSleep=FALSE;
+#endif
 WORD iMuteState=FALSE;
 extern MyData_t  myData;
 //WORD last_time_PressContinue=0;
@@ -154,11 +156,11 @@ void main_loop(void)
 			//main_power_off_check();
 			if(powerState==TURN_ON)
 			{
+				#if ENABLE_SLEEP_BK
 				cnt_checkSleepMic++;
 				if(iCheckSleepMic==MIC_WAIT)
 				{
 					if(cnt_checkSleepMic>14000)//3p
-					//if(cnt_checkSleepMic>5000)//1p
 					{
 						//TRACE("MIC_WAIT finish ",cnt_checkSleepMic);
 						iCheckSleepMic=MIC_SLEEP;
@@ -176,6 +178,7 @@ void main_loop(void)
 						//TRACE("MIC_status ",iCheckSleepMic);
 					}
 				}
+				#endif
 				#if ENABLE_MUTE
 				if(!iFirstPowerOn)
 				{
@@ -252,6 +255,7 @@ void main_loop(void)
 		if(powerState==TURN_ON)
 		{
 			FBC_BaseLevels( );
+			#if ENABLE_SLEEP_BK
 			if(iCheckSleepMic==MIC_SLEEP)	
 			{
 				if(!iHasTurnModeSleep)
@@ -300,8 +304,10 @@ void main_loop(void)
 				bk9532_callHander(I2C_PORT_MIC1);
 				bk9532_callHander(I2C_PORT_MIC2);
 			}
-			 	//bk9532_callHander(I2C_PORT_MIC1);
-			 	//bk9532_callHander(I2C_PORT_MIC2);
+			#else
+			 	bk9532_callHander(I2C_PORT_MIC1);
+			 	bk9532_callHander(I2C_PORT_MIC2);
+			#endif	
 		}
     }
 }
@@ -323,9 +329,15 @@ WORD checkPluginDet()
 }
 void main_sendCmdPower()
 {
-	TRACE("main_sendCmdPower %d",powerState);
+	WORD tmp;
 	chargeState=checkPluginDet();
-	uart_send_cmd(CMD_POWER, powerState|(chargeState<<8));
+	tmp=powerState|(chargeState<<8);
+	//TRACE("main_sendCmdPower %x",tmp);
+	uart_send_cmd(CMD_POWER, tmp);
+	tmp=sys_power_button();
+	TRACE("power_button_last_state %x",power_button_last_state);
+	TRACE("sys_power_button %x",tmp);
+	
 }
 void main_sendCmdInfo()
 {
@@ -338,16 +350,22 @@ void setPowerOff()
 	set_Mute_value(TRUE);
 	main_sendCmdPower();
 	bk9532_mic_reset_pair();
+	#if ENABLE_SLEEP_BK
 	cnt_checkSleepMic=0;
 	iCheckSleepMic=MIC_WAIT;
 	iHasTurnModeSleep=FALSE;
-	iFirstPowerOn=FALSE;
+	#endif
+	iFirstPowerOn=FALSE;	
+	sys_io_audio_turn_off_clocks_and_data();
+	delayMsec(100);
 	sys_power_latch(0);
 }
 void main_power_btn_check(void)
 {
+	static WORD debounce_cnt = 0;
 	if(sys_power_button()==SYS_POWER_BUTTON_ACTIVED)
 	{
+		debounce_cnt = 0;
 		if(powerState==TURN_OFF)
 		{
 			//TRACE("main_power_on_check %d",power_button_last_state);
@@ -359,13 +377,15 @@ void main_power_btn_check(void)
 					powerState=TURN_ON;
 					initPowerOn=1;
 					sys_power_latch(1);
+					sys_io_audio_turn_on_clocks_and_data();
+					#if !ENABLE_SWITCH
+					set_Switch_value(OUTPUT_LINEIN,TRUE);
+					#endif
 					delayMsec(100);
-					//delayMsec(2000);
 					SysVarInit();											
 					main_sendCmdPower();	
 					bk9532_test();	
-					iFirstPowerOn=TRUE;				
-					//set_Mute_value(FALSE);
+					iFirstPowerOn=TRUE;	
 				}				
 			}
 		}else
@@ -381,7 +401,7 @@ void main_power_btn_check(void)
 				{
 					delay++;
 					//TRACE("main_power_off_check %d",delay);
-				 	if(delay >= 60)
+				 	if(delay >= 100)
 					{			
 						delay=0;
 						setPowerOff();	
@@ -393,22 +413,32 @@ void main_power_btn_check(void)
 	{	
 		if(power_button_last_state==SYS_POWER_BUTTON_ACTIVED)
 		{			
-			TRACE("check here %d",powerState);
-			power_button_last_state= !SYS_POWER_BUTTON_ACTIVED;
-			if(powerState==TURN_ON)
-			{			
-				if(initPowerOn==1)
-					initPowerOn=2;
-				else if(initPowerOn==2)
-				{
-					//last_time_PressContinue=0;
-					//cntPressContinue++;		
-					Button_Power_Press(0);
+			debounce_cnt++;
+			if(debounce_cnt > 5)
+			{
+				debounce_cnt = 0;
+				TRACE("check here %d",powerState);
+				power_button_last_state= !SYS_POWER_BUTTON_ACTIVED;
+				if(powerState==TURN_ON)
+				{			
+					if(initPowerOn==1)
+						initPowerOn=2;
+					else if(initPowerOn==2)
+					{
+						//last_time_PressContinue=0;
+						//cntPressContinue++;		
+						Button_Power_Press(0);
+					}
 				}
+				if(iFirstPowerPress)
+					iFirstPowerPress=FALSE;		
 			}
 		}
-		if(iFirstPowerPress)
-			iFirstPowerPress=FALSE;		
+		else
+		{
+			if(iFirstPowerPress)
+				iFirstPowerPress=FALSE;		
+		}
 	}
 }
 
@@ -575,6 +605,7 @@ void main(void)
 	uart_init();	
 	TRACE("main start %d",tmp);
 	sys_io_init();
+	sys_power_latch(0);
 	uartMC_init();	
 	//main_power_on_check();
 	

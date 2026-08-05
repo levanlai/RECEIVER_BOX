@@ -93,7 +93,7 @@ WORD biquad_cmd_EQ(WORD cmd, WORD value)
 		//TRACE("return here=%x",band);		
 		return CMD_NOT_EXISTED;
 	}
-	TRACE("band=%x",band);	
+	//TRACE("band=%x",band);	
 	//Set Filter
 	DSPid = get_dsp_from_EQ(peqIdx);		
 	if (DSPexisted(DSPid))

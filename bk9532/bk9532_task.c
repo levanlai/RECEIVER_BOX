@@ -1,4 +1,4 @@
-#include <system.h>
+   #include <system.h>
 #include <sys5000.h>
 #include <trace.h>
 #include "bk9532.h"
@@ -8,7 +8,7 @@
 #include "../lib.h"
 #define BK9532_AFC_MAX_INDEX 5
 
-/**********************************************************************
+/************************************************************** ********
  *                              prototype                             *
  **********************************************************************/
 
@@ -40,7 +40,6 @@ static _SYS_TASK_CALLBACK bk9532_task_handler_channel[BK9532_MAX_CHANNELS] =
     bk9532_task_handler_channel_0,
     bk9532_task_handler_channel_1
 };
-
 static const struct bk9532_reg_val g_bk9532_rom[] = {
     {0x00, 0xDFFFFFF8}, // 00 REG0
     {0x01, 0x04D28057}, // 02 REG1,0x52 to 0xD2,140515
@@ -67,6 +66,7 @@ static const struct bk9532_reg_val g_bk9532_rom[] = {
     {0x34, 0xFFFF010E}, // 68 REG34, ????
     {0x35, 0x09000000}, // 6A REG35, ????
     {0x36, 0x0C6060D5}, // 6C REG36, ??? I2S??,MSB??,????
+    //{0x36, 0x0C6040D5}, // lai,Tắt Bit 13 (Audio Out) để chống bụp lúc khởi tạo
     {0x37, 0x3e009800}, // 6E REG37,
     {0x38, 0x40D7D5F7}, // 70 REG38,
     {0x39, 0x00000000}, // 72 REG39,
@@ -836,7 +836,6 @@ static WORD bk9532_rf_chip_init(WORD bus)
     // bk9532_set_audio_enable(bus, TRUE);
 #else
     bk9532_i2s_config(bus, 0); // 0: slave; 1: master
-   // bk9532_set_audio_enable(bus, FALSE);
 #endif
     return 0;
 }
@@ -951,61 +950,114 @@ int bk9532_flash_load_idcode(WORD bus, PDWORD idcode)
 
     return rc;
 }
-
-
-// Hàm cho chip ngủ (Chỉ tắt chức năng, giữ nguồn)
+/*Ngõ ra âm thanh của BK9532 (chân AON, AOP) luôn có một mức điện áp tĩnh (DC Bias) là $V_{CC}/2$ (khoảng 1.5V) để nuôi mạch DAC.  
+Khi chúng ta dùng vòng lặp for ghi 0 vào TOÀN BỘ các thanh ghi từ 0x00 đến 0x0B để ngắt điện, chúng ta đã vô tình tắt luôn nguồn nuôi của DAC. 
+Điện áp ngõ ra đột ngột rớt từ 1.5V xuống 0V.Khi thức dậy, nạp lại giá trị, điện áp lại giật ngược từ 0V lên 1.5V. Cú giật điện áp này xả thẳng ra tụ điện ngoài và amply tạo thành tiếng "bụp".Bit 13 (audio_out_en) thực chất chỉ tắt dữ liệu nhạc số đi vào DAC, chứ không ngăn được sự sụt giảm điện áp Analog này.
+CÁCH GIẢI QUYẾT TRIỆT ĐỂ (Vừa mát chip, vừa êm ru)
+Thay vì "giết nhầm hơn bỏ sót" toàn bộ thanh ghi 0x00 - 0x0B, chúng ta CHỈ TẮT CÁC KHỐI RF NGỐN ĐIỆN (PLL, LNA, VCO, Mixer) và GIỮ LẠI NGUỒN NUÔI DAC (chỉ tốn thêm chưa tới 1mA nhưng giữ điện áp luôn ổn định).
+Công thức tính phần trăm tiết kiệm: (V_working (có 2 mic)- V_sleep (tắt 2 mic))/V_working*100%
+Vd: v_working=0.29, V_sleep=0.19 -> %save=(0.29-0.19)/0.29*100%=34.5%
+Nếu tắt theo kiểu toàn bộ thì:
+v_working=0.29, V_sleep=0.15 -> %save=(0.29-0.15)/0.29*100%=48.2%
+*/
 void BK9532_Enter_SoftSleep(WORD bus) {
-    WORD i;
-    //TRACE("BK9532_Enter_SoftSleep bus=",bus);
-    // // 1. Tắt Audio Output trước để tránh tiếng bụp (Reg 0x36, Bit 13)
-    //bk9532_set_audio_enable(bus,FALSE);//ko mute được ?
-    bk9532_set_audio_volume(bus, 0);
+    // 1. Tắt Digital RX (Để dừng xử lý Baseband)
+    DWORD  reg3F;
+    bk9532_reg_read(bus, 0x3F,&reg3F);
+    bk9532_reg_write(bus, 0x3F, reg3F & ~(1UL << 31));
 
-    /*====tắt các khối này thấy cũng không giảm dòng======= */
-    // // 2. Tắt khối nhận RF (Reg 0x3F, Bit 31) -> Chip sẽ nguội đi
-    bk9532_set_rf_baseband_enable(bus,FALSE);
-    // Tắt Reg 0x3E (AGC Enable - Bit 28)
-    // Đọc ra để giữ các cấu hình khác hoặc ghi 0 nếu không quan trọng (vì sẽ Init lại)
-    bk9532_reg_write(bus, 0x3E, 0x00000000);
-    // Tắt Reg 0x3D (PLC Enable - Bit 11)
-    bk9532_reg_write(bus, 0x3D, 0x00000000);
-    // Tắt Reg 0x34 (EQ): Set các bit [30:16] lên 1 để đóng 15 EQ
-    // 0x7FFF0000 (Bits 30-16 are 1)
-    bk9532_reg_write(bus, 0x34, 0x7FFF0000);
-    /*=============================== */
-    
-    // 3. QUAN TRỌNG NHẤT: Tắt khối Analog (Reg 0x00 - 0x0B)
-    // Các thanh ghi này quyết định dòng tiêu thụ của RF. 
-    // Ghi 0 = Cắt dòng Bias = Chip mát
-    // Lưu ý: Reg 0x00 đến 0x0B tương ứng với 12 phần tử đầu tiên trong g_bk9532_rom
-    
-    for (i = 0; i <= 0x0B; i++)
-    {
-        bk9532_reg_write(bus, i, 0x00000000);
-    }
-    g_bk9532_rf_ctx[bus].iModeSleep = TRUE;
+    // 2. CHỈ TẮT CÁC KHỐI RF ĂN DÒNG CAO (Không đụng vào 0x00, 0x01, 0x03... để giữ Bias)
+    bk9532_reg_write(bus, 0x02, 0x00000000); // Tắt LO (Local Oscillator)
+    bk9532_reg_write(bus, 0x07, 0x00000000); // Tắt Mixer LDO
+    bk9532_reg_write(bus, 0x08, 0x00000000); // Tắt LNA, PLL
+     g_bk9532_rf_ctx[bus].iModeSleep = TRUE;
 }
 
-// Hàm đánh thức chip (Bật lại chức năng)
 void BK9532_Exit_SoftSleep(WORD bus) {
-    // // 1. Bật lại khối nhận RF (Reg 0x3F, Bit 31)
-      // bk9532_set_audio_enable(bus,TRUE);
-    // // Cần delay nhỏ để mạch RF ổn định (PLL Lock)
-   // // delay_ms(5); 
+    DWORD  reg3F;
+    // 1. KHÔI PHỤC NGUỒN RF 
+    // Lấy lại giá trị từ mảng g_bk9532_rom (index 2, 7, 8 tương ứng với 0x02, 0x07, 0x08)
+    bk9532_reg_write(bus, 0x02, g_bk9532_rom[2].reg_val);
+    bk9532_reg_write(bus, 0x07, g_bk9532_rom[7].reg_val);
+    bk9532_reg_write(bus, 0x08, g_bk9532_rom[8].reg_val);
 
-    // // 2. Bật lại Audio Output (Reg 0x36, Bit 13)
-    //bk9532_set_rf_baseband_enable(bus,TRUE);  
+    // 2. BẬT LẠI DIGITAL RX
+    bk9532_reg_read(bus, 0x3F,&reg3F);
+    bk9532_reg_write(bus, 0x3F, reg3F | (1UL << 31));
 
-    // 1. Lưu lại thông tin tần số & ID hiện tại (vì Init sẽ reset về mặc định)
-   // DWORD saved_freq = g_bk9532_rf_ctx[bus].rf_freq;
-   // DWORD saved_id = g_bk9532_rf_ctx[bus].rf_idc;
-    //TRACE("BK9532_Exit_SoftSleep bus=",bus);
-    // 2. Gọi hàm Init có sẵn để nạp lại toàn bộ g_bk9532_rom (bao gồm cả Analog & Digital)
-    // Hàm này sẽ khôi phục Reg 0x00-0x0B về giá trị chuẩn của Beken
-    bk9532_rf_chip_init(bus);
+    // 3. NẠP LẠI KÊNH & ID TRƯỚC KHI NGỦ
+    // DWORD saved_freq = g_bk9532_rf_ctx[bus].rf_freq;
+    // DWORD saved_id = g_bk9532_rf_ctx[bus].rf_idc;
+    // bk9532_rf_idcode_freq_set(bus, saved_id, saved_freq);
 
-    // 3. Khôi phục lại ID và Tần số để kết nối lại
-  //  bk9532_rf_idcode_freq_set(bus, saved_id, saved_freq);
+    // 4. KÍCH HOẠT LẠI PHẦN CỨNG RF & BASEBAND (Rất quan trọng để bắt sóng lại)
+    bk9532_rf_calib_process(bus, FALSE);
 
-     g_bk9532_rf_ctx[bus].iModeSleep = FALSE;
+    // 5. RESET BỘ DÒ AFC ĐỂ BẮT ĐÚNG TẦN SỐ THẠCH ANH CỦA MIC MỚI
+    bk9532_set_xtal_adj_cfg(bus, XTAL_ADJ_TAB[0]);
+    bk9532_set_afc(bus, FALSE);
+    _memset(&g_rf_afc[bus], 0, sizeof(struct bk9532_rf_afc));
+
+    // 6. KHỞI TẠO LẠI STATE MACHINE CỦA PHẦN MỀM
+    g_bk9532_rf_ctx[bus].state = BK9532_RF_STATE_CHANGE_FREQ;
+    g_bk9532_rf_ctx[bus].last_time_freq_change = 0;
+    state_machine[bus] = 0;
+    g_bk9532_rf_ctx[bus].iModeSleep = FALSE;
 }
+
+// // Hàm cho chip ngủ (Chỉ tắt chức năng, giữ nguồn)
+// void BK9532_Enter_SoftSleep(WORD bus) {
+//     WORD i;
+//     //TRACE("BK9532_Enter_SoftSleep bus=",bus);
+//     // // 1. Tắt Audio Output trước để tránh tiếng bụp (Reg 0x36, Bit 13)
+//     //bk9532_set_audio_enable(bus,FALSE);//ko mute được ?
+//     bk9532_set_audio_volume(bus, 0);
+
+//     /*====tắt các khối này thấy cũng không giảm dòng======= */
+//     // // 2. Tắt khối nhận RF (Reg 0x3F, Bit 31) -> Chip sẽ nguội đi
+//     bk9532_set_rf_baseband_enable(bus,FALSE);
+//     // Tắt Reg 0x3E (AGC Enable - Bit 28)
+//     // Đọc ra để giữ các cấu hình khác hoặc ghi 0 nếu không quan trọng (vì sẽ Init lại)
+//     bk9532_reg_write(bus, 0x3E, 0x00000000);
+//     // Tắt Reg 0x3D (PLC Enable - Bit 11)
+//     bk9532_reg_write(bus, 0x3D, 0x00000000);
+//     // Tắt Reg 0x34 (EQ): Set các bit [30:16] lên 1 để đóng 15 EQ
+//     // 0x7FFF0000 (Bits 30-16 are 1)
+//     bk9532_reg_write(bus, 0x34, 0x7FFF0000);
+//     /*=============================== */
+    
+//     // 3. QUAN TRỌNG NHẤT: Tắt khối Analog (Reg 0x00 - 0x0B)
+//     // Các thanh ghi này quyết định dòng tiêu thụ của RF. 
+//     // Ghi 0 = Cắt dòng Bias = Chip mát
+//     // Lưu ý: Reg 0x00 đến 0x0B tương ứng với 12 phần tử đầu tiên trong g_bk9532_rom
+    
+//     for (i = 0; i <= 0x0B; i++)
+//     {
+//         bk9532_reg_write(bus, i, 0x00000000);
+//     }
+//     g_bk9532_rf_ctx[bus].iModeSleep = TRUE;
+// }
+
+// // Hàm đánh thức chip (Bật lại chức năng)
+// void BK9532_Exit_SoftSleep(WORD bus) {
+//     // // 1. Bật lại khối nhận RF (Reg 0x3F, Bit 31)
+//       // bk9532_set_audio_enable(bus,TRUE);
+//     // // Cần delay nhỏ để mạch RF ổn định (PLL Lock)
+//    // // delay_ms(5); 
+
+//     // // 2. Bật lại Audio Output (Reg 0x36, Bit 13)
+//     //bk9532_set_rf_baseband_enable(bus,TRUE);  
+
+//     // 1. Lưu lại thông tin tần số & ID hiện tại (vì Init sẽ reset về mặc định)
+//    // DWORD saved_freq = g_bk9532_rf_ctx[bus].rf_freq;
+//    // DWORD saved_id = g_bk9532_rf_ctx[bus].rf_idc;
+//     //TRACE("BK9532_Exit_SoftSleep bus=",bus);
+//     // 2. Gọi hàm Init có sẵn để nạp lại toàn bộ g_bk9532_rom (bao gồm cả Analog & Digital)
+//     // Hàm này sẽ khôi phục Reg 0x00-0x0B về giá trị chuẩn của Beken
+//     bk9532_rf_chip_init(bus);
+
+//     // 3. Khôi phục lại ID và Tần số để kết nối lại
+//   //  bk9532_rf_idcode_freq_set(bus, saved_id, saved_freq);
+
+//      g_bk9532_rf_ctx[bus].iModeSleep = FALSE;
+// }
