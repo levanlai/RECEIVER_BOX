@@ -1,4 +1,5 @@
- #include <system.h>
+
+  #include <system.h>
 #include <trace.h>
 #include <sys5000.h>
 #include "sys/sys_io.h"
@@ -157,10 +158,28 @@ void main_loop(void)
 			if(powerState==TURN_ON)
 			{
 				#if ENABLE_SLEEP_BK
+				if (iCheckSleepMic != MIC_WAIT)
+				{
+					static WORD last_mic1_conn = 0;
+					static WORD last_mic2_conn = 0;
+					WORD curr_mic1_conn = bk9532_mic_is_connected(I2C_PORT_MIC1);
+					WORD curr_mic2_conn = bk9532_mic_is_connected(I2C_PORT_MIC2);
+					
+					// Khi mic đang kết nối mà mất kết nối, chuyển về WAKEUP để scan thêm 5s trước khi sleep
+					if ((last_mic1_conn && !curr_mic1_conn) || (last_mic2_conn && !curr_mic2_conn))
+					{
+						iCheckSleepMic = MIC_WAKEUP;
+						iHasTurnModeSleep = FALSE;
+						cnt_checkSleepMic = 0;
+					}
+					last_mic1_conn = curr_mic1_conn;
+					last_mic2_conn = curr_mic2_conn;
+				}
+
 				cnt_checkSleepMic++;
 				if(iCheckSleepMic==MIC_WAIT)
 				{
-					if(cnt_checkSleepMic>14000)//3p
+					if(cnt_checkSleepMic>15000)//3p (18000 * 10ms = 180s)
 					{
 						//TRACE("MIC_WAIT finish ",cnt_checkSleepMic);
 						iCheckSleepMic=MIC_SLEEP;
@@ -169,7 +188,7 @@ void main_loop(void)
 					}
 				}else
 				{
-					if(cnt_checkSleepMic>450)//5s
+					if(cnt_checkSleepMic>450)//5s (500 * 10ms = 5s)
 					//if(cnt_checkSleepMic>2000)//20s
 					{
 						iCheckSleepMic=(iCheckSleepMic!=MIC_SLEEP) ? MIC_SLEEP : MIC_WAKEUP;

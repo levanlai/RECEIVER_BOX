@@ -818,8 +818,8 @@ static WORD bk9532_rf_chip_init(WORD bus)
     // }
     bk9532_rf_indicate_init(bus);
     
-   // bk9532_set_audio_volume(bus, 18);//note
-    bk9532_set_audio_volume(bus, 24);//note
+    bk9532_set_audio_volume(bus, 18);//ko bị bể tiếng
+    //bk9532_set_audio_volume(bus, 24);//bị bể tiếng
     
 #if 0   // test i2s //
 
