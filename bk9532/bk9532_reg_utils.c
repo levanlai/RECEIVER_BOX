@@ -280,6 +280,18 @@ WORD bk9532_get_audio_rssi(WORD bus, DWORD *au_rssi)
     return state;
 }
 
+#define BK9532_REG_RF_RSSI 0x75
+WORD bk9532_get_rf_rssi(WORD bus, DWORD *rf_rssi)
+{
+    WORD state = bk9532_reg_read(bus, BK9532_REG_RF_RSSI, rf_rssi);
+    if (state == BK9532_PASS)
+    {
+        *rf_rssi = *rf_rssi & 0xFF;
+    }
+    return state;
+}
+
+
 #define BK9532_REG_VOL_GAIN 0x32
 WORD bk9532_set_audio_volume(WORD bus, WORD vol)
 {

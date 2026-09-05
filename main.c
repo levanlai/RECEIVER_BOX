@@ -269,7 +269,7 @@ void main_loop(void)
 			// 	cnt++;
 			// 	uart_send_cmd(0, cnt);			
 			// }
-		}
+		//}
 
 		if(powerState==TURN_ON)
 		{
@@ -328,6 +328,7 @@ void main_loop(void)
 			 	bk9532_callHander(I2C_PORT_MIC2);
 			#endif	
 		}
+	}
     }
 }
 WORD checkPluginDet()
@@ -401,7 +402,7 @@ void main_power_btn_check(void)
 					set_Switch_value(OUTPUT_LINEIN,TRUE);
 					#endif
 					delayMsec(100);
-					SysVarInit();											
+					//SysVarInit();											
 					main_sendCmdPower();	
 					bk9532_test();	
 					iFirstPowerOn=TRUE;	

@@ -3,13 +3,13 @@
 //#define _TARGET_CLASS_5xxx
 #define _TARGET_IC      5504
 
-#define FW_VERSION      17
+#define FW_VERSION      23
 
-#define ENABLE_USB         1//1 //tắt để tránh lỗi plugin/plugout usb
+#define ENABLE_USB         0//1 
 #define ENABLE_MUTE        0
 #define ENABLE_SWITCH        1
 #define _USE_GLOBAL_PRESET 1
-#define ENABLE_SLEEP_BK         1//1
+#define ENABLE_SLEEP_BK         0//1
 
 #define UART_BAUDRATE                           115200//(57600) //supported are 31250, 38400 or 57600
 #define UART1					(0x00)			
@@ -249,7 +249,7 @@ enum {
 
     CMD_MIC_REVERB_VOL,
     CMD_MIC_REVERB_TIME,
-    CMD_MIC_REVERB_DAMPING,
+    CMD_MIC_REVERB_HDAMP,
     CMD_MIC_ECHO_LDAMP,
     CMD_MIC_ECHO_HDAMP,
 
@@ -300,6 +300,15 @@ enum {
 
     CMD_BLUETOOTH, 
     CMD_AUDIO_MODE,
+
+    CMD_MIC_ECHO_OutputLevel_L=100,
+    CMD_MIC_ECHO_OutputLevel_R,
+    CMD_MIC_ECHO_OutputPhase_L,
+    CMD_MIC_ECHO_OutputPhase_R,
+    CMD_MIC_REVERB_InputLevel,
+    CMD_MIC_REVERB_PreHP,
+    CMD_MIC_REVERB_ToneGain,
+    CMD_MIC_REVERB_ToneFreq,
     
     CMD_SAVE=150,
     CMD_RESET,

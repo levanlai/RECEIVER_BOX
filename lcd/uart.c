@@ -19,7 +19,7 @@
 
 extern MyData_t  myData;
 extern WORD	output_mode;
-extern WORD	iNeedSaveFlash;
+// extern WORD	iNeedSaveFlash;
 extern void main_sendCmdPower();
 extern void setPowerOff();
 extern WORD getValueBatery();
@@ -192,7 +192,7 @@ void uart_send_cmd(WORD cmd, WORD value)
 void uart_cmd_parse(WORD cmd, WORD value,WORD iInit)
 {	
 	//WORD tmp;
-	DWORD valueConvert;
+	DWORD valueConvert=value;
 	
 	//TRACE("uart_cmd_parse cmd=%x",cmd);	
 	//TRACE("value=%x",value);		
@@ -207,6 +207,12 @@ void uart_cmd_parse(WORD cmd, WORD value,WORD iInit)
 				break;
 			case CMD_BATTERY_VALUE:
 				uart_send_cmd(CMD_BATTERY_VALUE, getValueBatery());
+				// {
+				// 	DWORD rssi1 = 0, rssi2 = 0;
+				// 	bk9532_get_rf_rssi(0, &rssi1);
+				// 	bk9532_get_rf_rssi(1, &rssi2);
+				// 	uart_send_cmd(CMD_BATTERY_VALUE, ((rssi1 & 0xFF) << 8) | (rssi2 & 0xFF));
+				// }
 				break;			
 			case CMD_PANEL_SYNC:				
 				TRACE("CMD_PANEL_SYNC %x",value);
@@ -214,124 +220,143 @@ void uart_cmd_parse(WORD cmd, WORD value,WORD iInit)
 				break;				
 			case CMD_MIC_1_VOL:	
 				//TRACE("CMD_MIC1_VOL %d",value);
-				valueConvert=cmd_execute(cmd,value,iInit,FALSE,0);
+				_LiveMic_Gain_LinearGainValue(dsp[DSP2_LIVEMIC], dsp2pcs[1], value);
 				if(myData.Mic_Control_link)
-					cmd_execute(CMD_MIC_2_VOL,value,iInit,TRUE,valueConvert);
-				
+					_LiveMic_Gain_LinearGainValue(dsp[DSP1_LIVEMIC], dsp1pcs[1], value);				
 				break;
 			case CMD_MIC_2_VOL:
 				//TRACE("CMD_MIC2_VOL %d",value);
-				valueConvert=cmd_execute(cmd,value,iInit,FALSE,0);
+				_LiveMic_Gain_LinearGainValue(dsp[DSP1_LIVEMIC], dsp1pcs[1], value);
 				if(myData.Mic_Control_link)
-					cmd_execute(CMD_MIC_1_VOL,value,iInit,TRUE,valueConvert);				
-				break;				
+					_LiveMic_Gain_LinearGainValue(dsp[DSP2_LIVEMIC], dsp2pcs[1], value);						
+				break;		
+			/*ECHO*/			
 			case CMD_MIC_1_ECHO:
-				valueConvert=cmd_execute(cmd,value,iInit,FALSE,0);
+				_LiveMic_Effect_EchoInputLevel(dsp[DSP2_LIVEMIC], value);
 				if(myData.Mic_Control_link)
-					cmd_execute(CMD_MIC_2_ECHO,value,iInit,TRUE,valueConvert);				
+					_LiveMic_Effect_EchoInputLevel(dsp[DSP1_LIVEMIC], value);			
 				break;	
 			case CMD_MIC_2_ECHO:
-				valueConvert=cmd_execute(cmd,value,iInit,FALSE,0);
+				_LiveMic_Effect_EchoInputLevel(dsp[DSP1_LIVEMIC], value);
 				if(myData.Mic_Control_link)
-					cmd_execute(CMD_MIC_1_ECHO,value,iInit,TRUE,valueConvert);				
+					_LiveMic_Effect_EchoInputLevel(dsp[DSP2_LIVEMIC], value);				
 				break;							
 			case CMD_MIC_1_DELAY:
-				valueConvert=cmd_execute(cmd,value,iInit,FALSE,0);
+				_LiveMic_Effect_EchoTime(dsp[DSP2_LIVEMIC], value);
 				if(myData.Mic_Control_link)
-					cmd_execute(CMD_MIC_2_DELAY,value,iInit,TRUE,valueConvert);				
+					_LiveMic_Effect_EchoTime(dsp[DSP1_LIVEMIC], value);		
 				break;	
 			case CMD_MIC_2_DELAY:
-				valueConvert=cmd_execute(cmd,value,iInit,FALSE,0);
+				_LiveMic_Effect_EchoTime(dsp[DSP1_LIVEMIC], value);
 				if(myData.Mic_Control_link)
-					cmd_execute(CMD_MIC_1_DELAY,value,iInit,TRUE,valueConvert);				
-				break;						 
-			
+					_LiveMic_Effect_EchoTime(dsp[DSP2_LIVEMIC], value);		
+				break;
 			case CMD_MIC_1_REPEAT: 
-				valueConvert=cmd_execute(cmd,value,iInit,FALSE,0);
+				_LiveMic_Effect_EchoFeedback(dsp[DSP2_LIVEMIC], value);
 				if(myData.Mic_Control_link)
-					cmd_execute(CMD_MIC_2_REPEAT,value,iInit,TRUE,valueConvert);				
+					_LiveMic_Effect_EchoFeedback(dsp[DSP1_LIVEMIC], value);			
 				break;
 			case CMD_MIC_2_REPEAT: 
-				valueConvert=cmd_execute(cmd,value,iInit,FALSE,0);
+				_LiveMic_Effect_EchoFeedback(dsp[DSP1_LIVEMIC], value);
 				if(myData.Mic_Control_link)
-					cmd_execute(CMD_MIC_1_REPEAT,value,iInit,TRUE,valueConvert);				
+					_LiveMic_Effect_EchoFeedback(dsp[DSP2_LIVEMIC], value);
 				break;	
+			case CMD_MIC_ECHO_LDAMP: 
+				_LiveMic_Effect_EchoLDamp(dsp[DSP1_LIVEMIC], value);
+				_LiveMic_Effect_EchoLDamp(dsp[DSP2_LIVEMIC], value);
+				break; 			
+			case CMD_MIC_ECHO_HDAMP: 
+				_LiveMic_Effect_EchoHDamp(dsp[DSP1_LIVEMIC], value);
+				_LiveMic_Effect_EchoHDamp(dsp[DSP2_LIVEMIC], value);		
+				break; 		
+			case CMD_MIC_ECHO_OutputLevel_L:
+				_LiveMic_Effect_EchoOutputLevel(dsp[DSP1_LIVEMIC], 0,value);
+				_LiveMic_Effect_EchoOutputLevel(dsp[DSP2_LIVEMIC], 0,value);
+				break; 
+			case CMD_MIC_ECHO_OutputLevel_R:
+				_LiveMic_Effect_EchoOutputLevel(dsp[DSP1_LIVEMIC], 1,value);
+				_LiveMic_Effect_EchoOutputLevel(dsp[DSP2_LIVEMIC], 1,value);
+				break; 
+			case CMD_MIC_ECHO_OutputPhase_L:
+				_LiveMic_Effect_EchoOutputPhase(dsp[DSP1_LIVEMIC], 0,value);
+				_LiveMic_Effect_EchoOutputPhase(dsp[DSP2_LIVEMIC], 0,value);
+				break; 
+			case CMD_MIC_ECHO_OutputPhase_R:
+				_LiveMic_Effect_EchoOutputPhase(dsp[DSP1_LIVEMIC], 1,value);
+				_LiveMic_Effect_EchoOutputPhase(dsp[DSP2_LIVEMIC], 1,value);
+				break; 	
 			case CMD_MIC_1_BASS:
-				valueConvert=cmd_execute(cmd,value,iInit,FALSE,0);
+				func_SendValueToSAM(DSP2_LIVEMIC,0x0360,valueConvert,FORMAT_14BIT_PRECISION);
 				if(myData.Mic_Control_link)
-					cmd_execute(CMD_MIC_2_BASS,value,iInit,TRUE,valueConvert);				
+					func_SendValueToSAM(DSP1_LIVEMIC,0x0360,valueConvert,FORMAT_14BIT_PRECISION);			
 				break;	
 			case CMD_MIC_2_BASS:
-				valueConvert=cmd_execute(cmd,value,iInit,FALSE,0);
+				func_SendValueToSAM(DSP1_LIVEMIC,0x0360,valueConvert,FORMAT_14BIT_PRECISION);
 				if(myData.Mic_Control_link)
-					cmd_execute(CMD_MIC_1_BASS,value,iInit,TRUE,valueConvert);				
+					func_SendValueToSAM(DSP2_LIVEMIC,0x0360,valueConvert,FORMAT_14BIT_PRECISION);		
 				break;
 			case CMD_MIC_1_MID:
-				valueConvert=cmd_execute(cmd,value,iInit,FALSE,0);
+				func_SendValueToSAM(DSP2_LIVEMIC,0x0361,valueConvert,FORMAT_14BIT_PRECISION);
 				if(myData.Mic_Control_link)
-					cmd_execute(CMD_MIC_2_MID,value,iInit,TRUE,valueConvert);				
+					func_SendValueToSAM(DSP1_LIVEMIC,0x0361,valueConvert,FORMAT_14BIT_PRECISION);			
 				break;	
 			case CMD_MIC_2_MID:
-				valueConvert=cmd_execute(cmd,value,iInit,FALSE,0);
+				func_SendValueToSAM(DSP1_LIVEMIC,0x0361,valueConvert,FORMAT_14BIT_PRECISION);
 				if(myData.Mic_Control_link)
-					cmd_execute(CMD_MIC_1_MID,value,iInit,TRUE,valueConvert);				
+					func_SendValueToSAM(DSP2_LIVEMIC,0x0361,valueConvert,FORMAT_14BIT_PRECISION);
 				break;						
 			case CMD_MIC_1_TREBLE:
-				valueConvert=cmd_execute(cmd,value,iInit,FALSE,0);
+				func_SendValueToSAM(DSP2_LIVEMIC,0x0362,valueConvert,FORMAT_14BIT_PRECISION);
 				if(myData.Mic_Control_link)
-					cmd_execute(CMD_MIC_2_TREBLE,value,iInit,TRUE,valueConvert);				
+					func_SendValueToSAM(DSP1_LIVEMIC,0x0362,valueConvert,FORMAT_14BIT_PRECISION);				
 				break;  
 			case CMD_MIC_2_TREBLE:
-				valueConvert=cmd_execute(cmd,value,iInit,FALSE,0);
+				func_SendValueToSAM(DSP1_LIVEMIC,0x0362,valueConvert,FORMAT_14BIT_PRECISION);
 				if(myData.Mic_Control_link)
-					cmd_execute(CMD_MIC_1_TREBLE,value,iInit,TRUE,valueConvert);				
+					func_SendValueToSAM(DSP2_LIVEMIC,0x0362,valueConvert,FORMAT_14BIT_PRECISION);				
 				break; 
 			case CMD_MIC_1_HPF:
-				valueConvert=cmd_execute(cmd,value,iInit,FALSE,0);
+				func_SendValueToSAM(DSP2_LIVEMIC,0x0344,(valueConvert<<12),FORMAT_28BIT_PRECISION);
 				if(myData.Mic_Control_link)
-					cmd_execute(CMD_MIC_2_HPF,value,iInit,TRUE,valueConvert);				
+					func_SendValueToSAM(DSP1_LIVEMIC,0x0344,(valueConvert<<12),FORMAT_28BIT_PRECISION);			
 				break;  
 			case CMD_MIC_2_HPF:
-				valueConvert=cmd_execute(cmd,value,iInit,FALSE,0);
+				func_SendValueToSAM(DSP1_LIVEMIC,0x0344,(valueConvert<<12),FORMAT_28BIT_PRECISION);
 				if(myData.Mic_Control_link)
-					cmd_execute(CMD_MIC_1_HPF,value,iInit,TRUE,valueConvert);
+					func_SendValueToSAM(DSP2_LIVEMIC,0x0344,(valueConvert<<12),FORMAT_28BIT_PRECISION);
 				break; 		
-			case CMD_MASTER_VOL: 
-				value=checkRangeValue(cmd,value);				
-				if(!iInit)
-				{
-					iNeedSaveFlash=TRUE;
-					myData.Master_vol=value;
-				}
-				valueConvert=ConvertValueToSAM((DWORD)value,cmd);
+			case CMD_MASTER_VOL:
 				TRACE("CMD_MASTER_VOL =%x",valueConvert);
 				_LiveMic_Gain_LinearGainValue(dsp[DSP4_LIVEMIC], dsp4pcs[11],valueConvert);
 				break;	
-			case CMD_MIC_MASTER: 
-				value=checkRangeValue(cmd,value);				
-				if(!iInit)
-				{
-					iNeedSaveFlash=TRUE;
-					myData.Mic_Master=value;
-				}
-				valueConvert=ConvertValueToSAM((DWORD)value,cmd);
+			case CMD_MIC_MASTER:
 				_FBCancel_Gain_LinearGainValue(dsp[DSP3_FBC], dsp3pcs[2], valueConvert);				
 				break;		
-			case CMD_MIC_REVERB_VOL: 				
-			case CMD_MIC_REVERB_TIME: 				 	
-			case CMD_MIC_REVERB_DAMPING: 
-			case CMD_MIC_ECHO_LDAMP: 
-			case CMD_MIC_ECHO_HDAMP: 
-				cmd_execute(cmd,value,iInit,FALSE,0);				
-				break; 			
-			case CMD_MIC_EFFECT: 
-				if(!iInit)
-				{
-					iNeedSaveFlash=TRUE;
-					myData.Mic_Effect=value;
-				}
-
-				if(myData.Mic_Effect==TURN_OFF)
+			/*ECHO*/			
+			case CMD_MIC_REVERB_VOL:
+				_LiveMic_Effect_RevLevel(dsp[DSP4_LIVEMIC], value); 
+				break; 					
+			case CMD_MIC_REVERB_TIME: 	
+				_LiveMic_Effect_RevTime(dsp[DSP4_LIVEMIC], value);
+				break;			 	
+			case CMD_MIC_REVERB_HDAMP: 
+				_LiveMic_Effect_RevHDamp(dsp[DSP4_LIVEMIC], value);
+				break;
+			case CMD_MIC_REVERB_InputLevel: 
+				_LiveMic_Effect_RevInputLevel(dsp[DSP4_LIVEMIC], value);
+				break;
+			case CMD_MIC_REVERB_PreHP: 
+				_LiveMic_Effect_RevPreHP(dsp[DSP4_LIVEMIC], value);
+				break;
+			case CMD_MIC_REVERB_ToneGain: 
+				_LiveMic_Effect_RevToneGain(dsp[DSP4_LIVEMIC], value);
+				break;
+			case CMD_MIC_REVERB_ToneFreq: 
+				_LiveMic_Effect_RevToneFreq(dsp[DSP4_LIVEMIC], value);
+				break;		
+					
+			case CMD_MIC_EFFECT:
+				if(value==TURN_OFF)
 				{
 					_LiveMic_MixN_LinearGainValue(dsp[DSP2_LIVEMIC], dsp2pcs[8],0, 0);
 					_LiveMic_MixN_LinearGainValue(dsp[DSP2_LIVEMIC], dsp2pcs[8],1, 0);
@@ -353,54 +378,8 @@ void uart_cmd_parse(WORD cmd, WORD value,WORD iInit)
 					_LiveMic_MixN_LinearGainValue(dsp[DSP4_LIVEMIC], dsp4pcs[5],1, GAIN_0_SAM);
 				}
 				break;	
-			case CMD_MUSIC_VOL:
-				if(!iInit)
-				{
-					iNeedSaveFlash=TRUE;
-					myData.Music_Vol=value;
-				}				
-			 	break;	
-			case CMD_MUSIC_BASS:
-				if(!iInit)
-				{
-					iNeedSaveFlash=TRUE;
-					myData.Music_Bass=value;
-				}				
-			 	break;		
-			case CMD_MUSIC_MID:
-				if(!iInit)
-				{
-					iNeedSaveFlash=TRUE;
-					myData.Music_Mid=value;
-				}				
-			 	break;		
-			case CMD_MUSIC_TREBLE:
-				if(!iInit)
-				{
-					iNeedSaveFlash=TRUE;
-					myData.Music_Treb=value;
-				}				
-			 	break;		
-			case CMD_MUSIC_BASSBOOST:
-				if(!iInit)
-				{
-					iNeedSaveFlash=TRUE;
-					myData.Music_Bassboost=value;
-				}				
-			 	break;		
-			case CMD_MUSIC_ENHANCER:
-				if(!iInit)
-				{
-					iNeedSaveFlash=TRUE;
-					myData.Music_Enhancer=value;
-				}				
-			 	break;												
+													
 			case CMD_MIC_FBC:
-				if(!iInit)
-				{
-					iNeedSaveFlash=TRUE;
-					myData.Mic_FBC=value;
-				}
 				TRACE("CMD_MIC_FBC %x",value);
 				//_FBCancel_Bypass( dsp[DSP3_FBC], value );	// bypass: 0=normal work, 1=bypass all notch filters
 				//_FBCancel_Bypass( dsp[DSP3_FBC], value==TURN_OFF?FBC_OFF:FBC_ON );	// bypass: 0=normal work, 1=bypass all notch filters
@@ -408,7 +387,7 @@ void uart_cmd_parse(WORD cmd, WORD value,WORD iInit)
 				if(value==TURN_ON)
 				{
 					_FBCancel_Bypass( dsp[DSP3_FBC], FBC_ON);	// bypass: 0=normal work, 1=bypass all notch filters
-					_FBCancel_SetMode( dsp[DSP3_FBC], 1);// Mode: 0=fast detect, 1=default mode, 2=slowest detect
+					_FBCancel_SetMode( dsp[DSP3_FBC], 0);// Mode: 0=fast detect, 1=default mode, 2=slowest detect
 					_MixPA_FreqShifter_OnOff(dsp[DSP1_LIVEMIC], dsp1pcs[2], TURN_ON); // value (0=OFF else ON)
 					_MixPA_FreqShifter_OnOff(dsp[DSP2_LIVEMIC], dsp2pcs[2], TURN_ON); // value (0=OFF else ON)
 				}else
@@ -419,41 +398,32 @@ void uart_cmd_parse(WORD cmd, WORD value,WORD iInit)
 				}
 			 	break;
 			case CMD_CONTROL_LINK:
-				if(!iInit)
-				{
-					iNeedSaveFlash=TRUE;
-					myData.Mic_Control_link=value;					
-				}
+				myData.Mic_Control_link=value;
 				break;	
 			case CMD_AUTO_POWEROFF:
-				if(!iInit)
-				{
-					iNeedSaveFlash=TRUE;
-					myData.Auto_PowerOff=value;
-				}
+				myData.Auto_PowerOff=value;
 				break;
 			case CMD_OUTPUT:
 				TRACE("CMD_OUTPUT value= %d",value);
 				#if ENABLE_SWITCH
 				set_Switch_value(value,iInit);
 				#endif
-				if(!iInit)
-				{
-					iNeedSaveFlash=TRUE;
-					output_mode=value;
-					flash_save_Output(value);
-				}		
-
-				setGainOutput();		
+				output_mode=value;	
+				#if !ENABLE_SWITCH
+				setGainOutput();	
+				#endif					
 			 	break;	
-			case CMD_SAVE:
-				SaveFlash();
-				break;	
+			case CMD_SAVE:	
 			case CMD_RESET:
-				resetFactory();
+			case CMD_MUSIC_VOL:	
+			case CMD_MUSIC_BASS:
+			case CMD_MUSIC_MID:	
+			case CMD_MUSIC_TREBLE:
+			case CMD_MUSIC_BASSBOOST:
+			case CMD_MUSIC_ENHANCER:
 				break;
 			default:
-			{//lai
+			{//EQ command
 				WORD result=biquad_cmd_EQ(cmd,value);
 				TRACE("biquad_cmd_EQ result= %d",result);
 			}
@@ -461,355 +431,13 @@ void uart_cmd_parse(WORD cmd, WORD value,WORD iInit)
 		}	
 }
 
-DWORD cmd_execute(WORD cmd, WORD value,WORD iInit,WORD iLink,DWORD valueSam)
-{	
-	DWORD tmp;	
-	// TRACE("cmd_execute cmd=%d",cmd);	
-	// TRACE("value=%d",value);	
-	// TRACE("iLink=%d",iLink);	
-	// TRACE("valueSam=%x",valueSam);			
-	switch (cmd)
-	{
-		case CMD_MIC_2_VOL:	
-			value=checkRangeValue(cmd,value);
-			if(!iInit)
-			{
-				iNeedSaveFlash=TRUE;		
-				myData.Mic_2_Vol=value;
-			}
-			if(iLink)
-				tmp=valueSam;
-			else
-				tmp=ConvertValueToSAM((DWORD)value,cmd);
-				//TRACE("CMD_MIC_2_VOL tmp=%x",tmp);	
-			_LiveMic_Gain_LinearGainValue(dsp[DSP1_LIVEMIC], dsp1pcs[1], tmp);
-			break;
-		case CMD_MIC_1_VOL:
-			value=checkRangeValue(cmd,value);
-			if(!iInit)
-			{
-				iNeedSaveFlash=TRUE;
-				myData.Mic_1_Vol=value;
-			}
-			if(iLink)
-				tmp=valueSam;
-			else
-				tmp=ConvertValueToSAM((DWORD)value,cmd);
-				//TRACE("CMD_MIC_1_VOL tmp=%x",tmp);	
-			_LiveMic_Gain_LinearGainValue(dsp[DSP2_LIVEMIC], dsp2pcs[1], tmp);			
-			break;	
-		
-		case CMD_MIC_2_ECHO:
-			value=checkRangeValue(cmd,value);
-			if(!iInit)
-			{
-				iNeedSaveFlash=TRUE;
-				myData.Mic_2_Echo=value;
-			}
-			if(iLink)
-				tmp=valueSam;
-			else
-				tmp=ConvertValueToSAM((DWORD)value,cmd);
-			_LiveMic_Effect_EchoInputLevel(dsp[DSP1_LIVEMIC], tmp);
-			break;	
-		case CMD_MIC_1_ECHO:
-			value=checkRangeValue(cmd,value);
-			if(!iInit)
-			{
-				iNeedSaveFlash=TRUE;
-				myData.Mic_1_Echo=value;
-			}
-			if(iLink)
-				tmp=valueSam;
-			else
-				tmp=ConvertValueToSAM((DWORD)value,cmd);
-			_LiveMic_Effect_EchoInputLevel(dsp[DSP2_LIVEMIC], tmp);
-			break;							
-		case CMD_MIC_2_DELAY:
-			value=checkRangeValue(cmd,value);
-			if(!iInit)
-			{
-				iNeedSaveFlash=TRUE;
-				myData.Mic_2_Delay=value;
-			}
-			if(iLink)
-				tmp=valueSam;
-			else
-				tmp=ConvertValueToSAM((DWORD)value,cmd);
-				//TRACE("CMD_MIC_2_DELAY tmp=%x",tmp);	
-			_LiveMic_Effect_EchoTime(dsp[DSP1_LIVEMIC], tmp);
-				//TRACE("CMD_MIC_2_DELAY value=%d",value);
-			 //TRACE("delay=%x",arr_delay[value]);	
-			// _LiveMic_Effect_EchoTime(dsp[DSP1_LIVEMIC], arr_delay[value]);
-			break;		
-		case CMD_MIC_1_DELAY:
-			value=checkRangeValue(cmd,value);
-			if(!iInit)
-			{
-				iNeedSaveFlash=TRUE;
-				myData.Mic_1_Delay=value;
-			}
-			if(iLink)
-				tmp=valueSam;
-			else
-				tmp=ConvertValueToSAM((DWORD)value,cmd);
-				//TRACE("CMD_MIC_1_DELAY tmp=%x",tmp);	
-			_LiveMic_Effect_EchoTime(dsp[DSP2_LIVEMIC], tmp);
-			// TRACE("CMD_MIC_1_DELAY value=%d",value);
-			//  	TRACE("delay=%x",arr_delay[value]);	
-			//  _LiveMic_Effect_EchoTime(dsp[DSP2_LIVEMIC], arr_delay[value]);
-			break;						 
-		
-		case CMD_MIC_2_REPEAT: 
-			value=checkRangeValue(cmd,value);
-			if(!iInit)
-			{
-				iNeedSaveFlash=TRUE;
-				myData.Mic_2_Repeat=value;
-			}
-			if(iLink)
-				tmp=valueSam;
-			else
-				tmp=ConvertValueToSAM((DWORD)value,cmd);
-			_LiveMic_Effect_EchoFeedback(dsp[DSP1_LIVEMIC], tmp);
-			break;
-		case CMD_MIC_1_REPEAT: 
-			value=checkRangeValue(cmd,value);
-			if(!iInit)
-			{
-				iNeedSaveFlash=TRUE;
-				myData.Mic_1_Repeat=value;
-			}
-			if(iLink)
-				tmp=valueSam;
-			else
-				tmp=ConvertValueToSAM((DWORD)value,cmd);
-			_LiveMic_Effect_EchoFeedback(dsp[DSP2_LIVEMIC], tmp);
-			break;	
-		case CMD_MIC_2_BASS:
-			value=checkRangeValue(cmd,value);
-			if(!iInit)
-			{
-				iNeedSaveFlash=TRUE;
-				myData.Mic_2_Bass=value;
-			}
-			if(iLink)
-				tmp=valueSam;
-			else
-				tmp=ConvertValueToSAM((DWORD)value,cmd);
-			func_SendValueToSAM(DSP1_LIVEMIC,0x0360,tmp,FORMAT_14BIT_PRECISION);
-			break;	
-		case CMD_MIC_1_BASS:
-			value=checkRangeValue(cmd,value);
-			if(!iInit)
-			{
-				iNeedSaveFlash=TRUE;
-				myData.Mic_1_Bass=value;
-			}
-			if(iLink)
-				tmp=valueSam;
-			else
-				tmp=ConvertValueToSAM((DWORD)value,cmd);
-			func_SendValueToSAM(DSP2_LIVEMIC,0x0360,tmp,FORMAT_14BIT_PRECISION);
-			break;	
-		case CMD_MIC_2_MID:
-			value=checkRangeValue(cmd,value);
-			if(!iInit)
-			{
-				iNeedSaveFlash=TRUE;
-				myData.Mic_2_Mid=value;
-			}
-			if(iLink)
-				tmp=valueSam;
-			else
-				tmp=ConvertValueToSAM((DWORD)value,cmd);
-			func_SendValueToSAM(DSP1_LIVEMIC,0x0361,tmp,FORMAT_14BIT_PRECISION);
-			break;	
-		case CMD_MIC_1_MID:
-			value=checkRangeValue(cmd,value);
-			if(!iInit)
-			{
-				iNeedSaveFlash=TRUE;
-				myData.Mic_1_Mid=value;
-			}
-			if(iLink)
-				tmp=valueSam;
-			else
-				tmp=ConvertValueToSAM((DWORD)value,cmd);
-			func_SendValueToSAM(DSP2_LIVEMIC,0x0361,tmp,FORMAT_14BIT_PRECISION);
-			break;						
-		case CMD_MIC_2_TREBLE:
-			value=checkRangeValue(cmd,value);
-			if(!iInit)
-			{
-				iNeedSaveFlash=TRUE; 
-				myData.Mic_2_Treb=value;
-			}
-			if(iLink)
-				tmp=valueSam;
-			else
-				tmp=ConvertValueToSAM((DWORD)value,cmd);
-			func_SendValueToSAM(DSP1_LIVEMIC,0x0362,tmp,FORMAT_14BIT_PRECISION);
-			break;  
-		case CMD_MIC_1_TREBLE:
-			value=checkRangeValue(cmd,value);
-			if(!iInit)
-			{
-				iNeedSaveFlash=TRUE; 
-				myData.Mic_1_Treb=value;
-			}
-			if(iLink)
-				tmp=valueSam;
-			else
-				tmp=ConvertValueToSAM((DWORD)value,cmd);
-			func_SendValueToSAM(DSP2_LIVEMIC,0x0362,tmp,FORMAT_14BIT_PRECISION);
-			break; 
-
-		case CMD_MIC_2_HPF:
-			value=checkRangeValue(cmd,value);
-			if(!iInit)
-			{
-				iNeedSaveFlash=TRUE; 
-				myData.Mic_2_HPF=value;
-			}
-			if(iLink)
-				tmp=valueSam;
-			else
-				tmp=ConvertValueToSAM((DWORD)value,cmd);
-			func_SendValueToSAM(DSP1_LIVEMIC,0x0344,tmp,FORMAT_28BIT_PRECISION);
-			break;  
-		case CMD_MIC_1_HPF:
-			value=checkRangeValue(cmd,value);
-			if(!iInit)
-			{
-				iNeedSaveFlash=TRUE; 
-				myData.Mic_1_HPF=value;
-			}
-			if(iLink)
-				tmp=valueSam;
-			else
-				tmp=ConvertValueToSAM((DWORD)value,cmd);
-			func_SendValueToSAM(DSP2_LIVEMIC,0x0344,tmp,FORMAT_28BIT_PRECISION);
-			break; 	
-		case CMD_MIC_REVERB_VOL: 
-			value=checkRangeValue(cmd,value);
-			if(!iInit)
-			{
-				iNeedSaveFlash=TRUE;
-				myData.Mic_Reverb_Vol=value;
-			}
-			tmp=ConvertValueToSAM((DWORD)value,cmd);
-			_LiveMic_Effect_RevLevel(dsp[DSP4_LIVEMIC], tmp);
-			break;
-		case CMD_MIC_REVERB_TIME: 
-			value=checkRangeValue(cmd,value);
-			if(!iInit)
-			{
-				iNeedSaveFlash=TRUE;
-				myData.Mic_Reverb_Time=value;
-			}
-			tmp=ConvertValueToSAM((DWORD)value,cmd);
-			_LiveMic_Effect_RevTime(dsp[DSP4_LIVEMIC], tmp);
-			break;	
-		case CMD_MIC_REVERB_DAMPING: 
-			value=checkRangeValue(cmd,value);
-			if(!iInit)
-			{
-				iNeedSaveFlash=TRUE;
-				myData.Mic_Reverb_Damping=value;
-			}
-			tmp=ConvertValueToSAM((DWORD)value,cmd);
-			_LiveMic_Effect_RevHDamp(dsp[DSP4_LIVEMIC], tmp);
-			break;	
-		case CMD_MIC_ECHO_LDAMP: 
-			value=checkRangeValue(cmd,value);
-			if(!iInit)
-			{
-				iNeedSaveFlash=TRUE;
-				myData.Mic_ECho_LDamping=value;
-			}
-			tmp=ConvertValueToSAM((DWORD)value,cmd);
-			_LiveMic_Effect_EchoLDamp(dsp[DSP1_LIVEMIC], tmp);
-			_LiveMic_Effect_EchoLDamp(dsp[DSP2_LIVEMIC], tmp);
-			break;	
-		case CMD_MIC_ECHO_HDAMP: 
-			value=checkRangeValue(cmd,value);
-			if(!iInit)
-			{
-				iNeedSaveFlash=TRUE;
-				myData.Mic_ECho_HDamping=value;
-			}
-			tmp=ConvertValueToSAM((DWORD)value,cmd);
-			_LiveMic_Effect_EchoHDamp(dsp[DSP1_LIVEMIC], tmp);
-			_LiveMic_Effect_EchoHDamp(dsp[DSP2_LIVEMIC], tmp);
-			break;		
-		default:
-			break;
-	}	
-	return tmp;
-}
-
-void TurnFBC(WORD value,WORD iInit)
-{	
-	//TRACE("TurnFBC %x",value);
-	uart_cmd_parse(CMD_MIC_FBC,value,iInit);	
-}
 
 void syncDataToPanel(void)
 {	
-	int i;
 	main_sendCmdInfo();	
 	check_mics_connect(TRUE);	
-	uart_send_cmd(CMD_CONTROL_LINK, myData.Mic_Control_link);
-	uart_send_cmd(CMD_MIC_1_VOL, myData.Mic_1_Vol);
-	uart_send_cmd(CMD_MIC_1_ECHO, myData.Mic_1_Echo);
-	uart_send_cmd(CMD_MIC_1_DELAY, myData.Mic_1_Delay);
-	uart_send_cmd(CMD_MIC_1_REPEAT, myData.Mic_1_Repeat);
-	uart_send_cmd(CMD_MIC_1_BASS, myData.Mic_1_Bass);
-	uart_send_cmd(CMD_MIC_1_MID, myData.Mic_1_Mid);
-	uart_send_cmd(CMD_MIC_1_TREBLE, myData.Mic_1_Treb);
-	uart_send_cmd(CMD_MIC_1_HPF, myData.Mic_1_HPF);
-	if(!myData.Mic_Control_link)
-	{
-		uart_send_cmd(CMD_MIC_2_VOL, myData.Mic_2_Vol);
-		uart_send_cmd(CMD_MIC_2_ECHO, myData.Mic_2_Echo);
-		uart_send_cmd(CMD_MIC_2_DELAY, myData.Mic_2_Delay);
-		uart_send_cmd(CMD_MIC_2_REPEAT, myData.Mic_2_Repeat);
-		uart_send_cmd(CMD_MIC_2_BASS, myData.Mic_2_Bass);
-		uart_send_cmd(CMD_MIC_2_MID, myData.Mic_2_Mid);
-		uart_send_cmd(CMD_MIC_2_TREBLE, myData.Mic_2_Treb);
-		uart_send_cmd(CMD_MIC_2_HPF, myData.Mic_2_HPF);
-	}
-	uart_send_cmd(CMD_MASTER_VOL, myData.Master_vol);
-	uart_send_cmd(CMD_MIC_REVERB_VOL, myData.Mic_Reverb_Vol);
-	uart_send_cmd(CMD_MIC_REVERB_TIME, myData.Mic_Reverb_Time);
-	uart_send_cmd(CMD_MIC_EFFECT, myData.Mic_Effect);
-	uart_send_cmd(CMD_MIC_FBC, myData.Mic_FBC);
-	uart_send_cmd(CMD_MUSIC_VOL, myData.Music_Vol);
-	uart_send_cmd(CMD_MUSIC_BASS, myData.Music_Bass);
-	uart_send_cmd(CMD_MUSIC_MID, myData.Music_Mid);
-	uart_send_cmd(CMD_MUSIC_TREBLE, myData.Music_Treb);
-	uart_send_cmd(CMD_MUSIC_BASSBOOST, myData.Music_Bassboost);
-	uart_send_cmd(CMD_MUSIC_ENHANCER, myData.Music_Enhancer);
-	uart_send_cmd(CMD_MIC_MASTER, myData.Mic_Master);	
-	uart_send_cmd(CMD_MIC_REVERB_DAMPING, myData.Mic_Reverb_Damping);
-	uart_send_cmd(CMD_MIC_ECHO_LDAMP, myData.Mic_ECho_LDamping);
-	uart_send_cmd(CMD_MIC_ECHO_HDAMP, myData.Mic_ECho_HDamping);
-	for(i = 0; i < PEQ_BANDS_MAX_MIKE; i++)
-	{
-		// uart_send_cmd(BIQUAD_CMD_MIKE1_T+i, myData.filterParamsMike[i].biqType);
-		// uart_send_cmd(BIQUAD_CMD_MIKE1_G+i,myData.filterParamsMike[i].dBGain);
-		// uart_send_cmd(BIQUAD_CMD_MIKE1_F+i,myData.filterParamsMike[i].f0);
-		// uart_send_cmd(BIQUAD_CMD_MIKE1_Q+i,myData.filterParamsMike[i].Q);
-       	uart_send_cmd(CMD_MIKE_T_0+i, myData.filterParamsMike[i].biqType);
-		 uart_send_cmd(CMD_MIKE_G_0+i,myData.filterParamsMike[i].dBGain);
-		 uart_send_cmd(CMD_MIKE_F_0+i,myData.filterParamsMike[i].f0);
-		 uart_send_cmd(CMD_MIKE_Q_0+i,myData.filterParamsMike[i].Q);
-    }
-	uart_send_cmd(CMD_OUTPUT, output_mode);
-	uart_send_cmd(CMD_BATTERY_VALUE, getValueBatery());
-	uart_send_cmd(CMD_AUTO_POWEROFF, myData.Auto_PowerOff);	
-	uart_send_cmd(CMD_PANEL_SYNC, 0);	
+	// MI_SAM sends values down, so RECEIVER_BOX no longer syncs parameters back.
 }
+
 
 
