@@ -8,6 +8,12 @@
 #define ENABLE_USB         0//1 
 #define ENABLE_MUTE        0
 #define ENABLE_SWITCH        1
+/* 1: mach MISAM-JS728-RX-V10 - encoder (xoay + nut nhan) noi vao chip BP, SAM khong con nut:
+ *    - P0.0 khong con la nut nguon (gio la SAM-EN_MIC2), bo quet nut ADC
+ *    - cap nguon bang nut (khong cam USB) -> tu bat may; dang cam sac -> doi BP gui CMD_SET_ON
+ *    - tat may: BP gui CMD_SET_OFF (giu nut); BP gui CMD_MOVE / CMD_SELECT_CHANGE khi co thao tac
+ * 0: mach cu - nut nguon P0.0 + nut ADC tren SAM */
+#define BOARD_ENCODER_ON_BP  1
 #define _USE_GLOBAL_PRESET 1
 #define ENABLE_SLEEP_BK         0//1
 
@@ -325,7 +331,8 @@ enum {
     CMD_BT_DISCONNET,
     CMD_INFO,
     CMD_SET_OFF,
-    
+    CMD_SET_ON,     // BP -> SAM: bat may (mach encoder: nut nguon noi vao BP)
+
     CMD_TOTAL,
 };
 //===============================================================================

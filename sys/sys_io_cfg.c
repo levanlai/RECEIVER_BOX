@@ -22,6 +22,16 @@ extern WORD	output_mode;
 #define SW_PORT             0
 #define SW_PIN              2//0: MIC, 1: LINE
 
+#if BOARD_ENCODER_ON_BP
+/* mach MISAM-JS728-RX-V10: chan CE cua 2 BK9532 (qua R72/R24 1K), muc 1 = chay
+ *  - SAM-EN_MIC1: pin 33 VIN2/P0.1 (truoc la nut ADC)
+ *  - SAM-EN_MIC2: pin 34 VIN1/P0.0 (truoc la nut nguon) */
+#define EN_MIC1_PORT        0
+#define EN_MIC1_PIN         1
+#define EN_MIC2_PORT        0
+#define EN_MIC2_PIN         0
+#endif
+
 //xem config trong file ProgRef5000
 // void sys_io_i2c_init(void)
 // {
@@ -129,6 +139,38 @@ void sys_io_gpio_init(void)
 
     SET_DIR_OUTPUT(SW_PORT,SW_PIN);
    // IO_HIGH_BIT(SW_PORT,SW_PIN);
+
+#if BOARD_ENCODER_ON_BP
+    // P0.0 / P0.1 ve GPIO (ProgRef5000):
+    //  GPIO P0.0: PRM0[0]=0b, SEC1[3:2]!=10b ; GPIO P0.1: PRM0[0]=0b, SEC2[1:0]!=10b
+    //  tat ADC VIN1 (bit 9) / VIN2 (bit 10) de pin 34/33 khong o che do analog
+    _andio(PRM0PORT, ~(1 << 0));
+    _andio(SEC1PORT, ~(0x03 << 2));
+    _andio(SEC2PORT, ~(0x03 << 0));
+    _andio(CLOCK_AND_RESET_CONTROL1_PORT, ~((1 << 9) | (1 << 10)));
+    IO_LOW_BIT(EN_MIC1_PORT,EN_MIC1_PIN);
+    IO_LOW_BIT(EN_MIC2_PORT,EN_MIC2_PIN);
+    SET_DIR_OUTPUT(EN_MIC1_PORT,EN_MIC1_PIN);
+    SET_DIR_OUTPUT(EN_MIC2_PORT,EN_MIC2_PIN);   // BK9532 tat cho toi khi bat may (set_EnMic_value)
+#endif
+}
+
+/* bat / tat 2 chip BK9532 (chan CE). Mach cu: CE noi cung, ham khong lam gi */
+void set_EnMic_value(WORD on)
+{
+#if BOARD_ENCODER_ON_BP
+    if(on)
+    {
+        IO_HIGH_BIT(EN_MIC1_PORT,EN_MIC1_PIN);
+        IO_HIGH_BIT(EN_MIC2_PORT,EN_MIC2_PIN);
+    }
+    else
+    {
+        IO_LOW_BIT(EN_MIC1_PORT,EN_MIC1_PIN);
+        IO_LOW_BIT(EN_MIC2_PORT,EN_MIC2_PIN);
+    }
+    TRACE("set_EnMic_value=%d",on);
+#endif
 }
 
 void sys_io_audio_init(void)

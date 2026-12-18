@@ -61,7 +61,9 @@ void adc_init(void)
 	// _wrxtmem( SCIFPG, BRVAL_ADC, 0 );
 
 	//init adc_val...
+#if !BOARD_ENCODER_ON_BP	// mach encoder: pin 33 (VIN2/P0.1) la SAM-EN_MIC1 (GPIO), khong bat analog
 	 _orio(CLOCK_AND_RESET_CONTROL1_PORT, 1 << 10);	//enable VIN2 on SAM5504
+#endif
 	_wrxtmem( SCIFPG, BRVAL_ADC, 0 );	//trigger first ADC conversion
 	while(adc_chn!=ADC_CHANNELS)			//read all ADC channels...
 	{	
@@ -72,7 +74,7 @@ void adc_init(void)
 		TRACE("adc_init %d", av);
 		adc_chn++;							//next ADC channel
 		_andio( CLOCK_AND_RESET_CONTROL1_PORT, ~(3<<11));	//clear ADC channel address bits
-		if(adc_chn==ADC_BTN)
+		if(adc_chn==ADC_BTN && !BOARD_ENCODER_ON_BP)
 			_orio(CLOCK_AND_RESET_CONTROL1_PORT, 1 << 12);//select VIN2
 		_wrxtmem( SCIFPG, BRVAL_ADC, 0 );	//trigger new ADC conversion
 	}
@@ -84,7 +86,8 @@ void ADC_check()
 	WORD adc_arrval=_rdxtmem( SCIFPG, BRVAL_ADC );	//read ADC, value inrange 0..0x7FC0
 	//TRACE("ADC_check adc_val=%d", adc_arrval);
 	//while( adc_arrval[cntSample]&0x8000 );	//EOC/=1? -> wait
-	if(adc_chn==ADC_BTN /*&& powerState==TURN_ON*/)
+	// mach encoder (BOARD_ENCODER_ON_BP): khong con nut ADC tren SAM
+	if(adc_chn==ADC_BTN && !BOARD_ENCODER_ON_BP /*&& powerState==TURN_ON*/)
 	{
 		WORD i=0;
 		adc_curr_val[adc_chn]=adc_arrval;
@@ -241,7 +244,7 @@ void ADC_check()
 	if( ++adc_chn==ADC_CHANNELS ) adc_chn=ADC_BATERY;	//select next adc channel
 				
 	_andio( CLOCK_AND_RESET_CONTROL1_PORT, ~(3<<11));
-	if(adc_chn==ADC_BTN)
+	if(adc_chn==ADC_BTN && !BOARD_ENCODER_ON_BP)	// mach encoder: khong chon VIN2 (giu VIN0 = pin)
 		_orio(CLOCK_AND_RESET_CONTROL1_PORT, 1 << 12);
 	_wrxtmem( SCIFPG, BRVAL_ADC, 0 );	//trigger first ADC conversion
 }

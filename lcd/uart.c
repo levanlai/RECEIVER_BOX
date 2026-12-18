@@ -22,6 +22,9 @@ extern WORD	output_mode;
 // extern WORD	iNeedSaveFlash;
 extern void main_sendCmdPower();
 extern void setPowerOff();
+extern void setPowerOn();
+extern WORD powerState;
+extern WORD cnt_AutoPowerOff;
 extern WORD getValueBatery();
 void delayMsec(WORD ms);
 void uart_init(void)
@@ -205,6 +208,20 @@ void uart_cmd_parse(WORD cmd, WORD value,WORD iInit)
 				TRACE("CMD_SET_OFF =%x",value);	
 				setPowerOff();	
 				break;
+#if BOARD_ENCODER_ON_BP
+			case CMD_SET_ON:
+				// mach encoder: dang cam sac (may tat), nguoi dung giu nut encoder tren BP
+				TRACE("CMD_SET_ON =%x",value);
+				if(powerState!=TURN_ON)
+					setPowerOn();
+				break;
+			case CMD_MOVE:
+			case CMD_SELECT_CHANGE:
+				// BP bao co thao tac encoder: dem lai thoi gian tu tat may (truoc day nut nam o SAM)
+				if(cnt_AutoPowerOff!=0)
+					cnt_AutoPowerOff=0;
+				break;
+#endif
 			case CMD_BATTERY_VALUE:
 				uart_send_cmd(CMD_BATTERY_VALUE, getValueBatery());
 				// {

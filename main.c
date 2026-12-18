@@ -354,9 +354,11 @@ void main_sendCmdPower()
 	tmp=powerState|(chargeState<<8);
 	//TRACE("main_sendCmdPower %x",tmp);
 	uart_send_cmd(CMD_POWER, tmp);
+#if !BOARD_ENCODER_ON_BP	// mach encoder: P0.0 la SAM-EN_MIC2 (output) - sys_power_button() se doi no thanh input
 	tmp=sys_power_button();
 	TRACE("power_button_last_state %x",power_button_last_state);
 	TRACE("sys_power_button %x",tmp);
+#endif
 	
 }
 void main_sendCmdInfo()
@@ -370,6 +372,7 @@ void setPowerOff()
 	set_Mute_value(TRUE);
 	main_sendCmdPower();
 	bk9532_mic_reset_pair();
+	set_EnMic_value(FALSE);	// tat BK9532 (mach encoder) - dang cam sac van con dien
 	#if ENABLE_SLEEP_BK
 	cnt_checkSleepMic=0;
 	iCheckSleepMic=MIC_WAIT;
@@ -380,6 +383,42 @@ void setPowerOff()
 	delayMsec(100);
 	sys_power_latch(0);
 }
+/* bat may: giu nguon (LATCH), bat audio, bao BP (giong luc nhan nut nguon cu) */
+void setPowerOn()
+{
+	if(powerState==TURN_ON)
+		return;
+	powerState=TURN_ON;
+	initPowerOn=1;
+	sys_power_latch(1);
+	set_EnMic_value(TRUE);	// CE BK9532 (mach encoder), cho on dinh trong delay 100ms ben duoi truoc khi bk9532_test
+	sys_io_audio_turn_on_clocks_and_data();
+	#if !ENABLE_SWITCH
+	set_Switch_value(OUTPUT_LINEIN,TRUE);
+	#endif
+	delayMsec(100);
+	main_sendCmdPower();
+	bk9532_test();
+	iFirstPowerOn=TRUE;
+}
+
+#if BOARD_ENCODER_ON_BP
+/* Mach encoder: SAM khong doc nut. Lan dau vao vong lap: khong cam USB thi may chi co dien
+ * khi nguoi dung nhan nut encoder (Q3) -> bat may luon. Cam USB (sac) -> o trang thai tat,
+ * doi BP gui CMD_SET_ON (giu nut). Tat may: BP gui CMD_SET_OFF. */
+void main_power_btn_check(void)
+{
+	if(initPowerOn==0)
+	{
+		initPowerOn=2;
+		if(check_plugin_det()!=CHARGE_PLUS)
+		{
+			TRACE("power by button -> power on %d",0);
+			setPowerOn();
+		}
+	}
+}
+#else
 void main_power_btn_check(void)
 {
 	static WORD debounce_cnt = 0;
@@ -461,6 +500,7 @@ void main_power_btn_check(void)
 		}
 	}
 }
+#endif /* BOARD_ENCODER_ON_BP */
 
 // void main_power_on_check(void)
 // {
@@ -625,7 +665,13 @@ void main(void)
 	uart_init();	
 	TRACE("main start %d",tmp);
 	sys_io_init();
+#if BOARD_ENCODER_ON_BP
+	// khong cam USB: may co dien la do dang nhan nut encoder -> giu nguon ngay de nguoi dung nha nut
+	// duoc trong luc khoi dong (bat may hoan tat o main_power_btn_check)
+	sys_power_latch(check_plugin_det()!=CHARGE_PLUS);
+#else
 	sys_power_latch(0);
+#endif
 	uartMC_init();	
 	//main_power_on_check();
 	
