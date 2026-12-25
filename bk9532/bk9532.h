@@ -150,6 +150,7 @@ void bk9532_task_handler(WORD bus);
 WORD bk9532_mic_is_connected(WORD bus);
 WORD bk9532_rf_indicate_onoff(WORD bus, WORD onoff);
 void bk9532_mic_reset_pair(void);
+void bk9532_mic_user_pair(WORD on);   // [MISAM] menu PAIR MIC tren BP: 1 mo cua so ghep doi, 0 dong
 void BK9532_Enter_SoftSleep(WORD bus);
 void BK9532_Exit_SoftSleep(WORD bus);
 WORD bk9532_mic_iModeSleep(WORD bus);

@@ -260,7 +260,13 @@ void main_loop(void)
 						}
 					}
 				}
-			}	
+			}else
+			{
+				// [MISAM] dang tat (cam sac): xoa bo dem cu. Neu khong, lan bat sau bo mute som (tieng bup) va
+				// thoi gian tu tat may bi tinh ca phan im lang cua lan bat truoc
+				timer_count=0;
+				cnt_AutoPowerOff=0;
+			}
 			
 			// timer_count++;					
 			// if( timer_count>=100)//2s
@@ -413,7 +419,7 @@ void main_power_btn_check(void)
 		initPowerOn=2;
 		if(check_plugin_det()!=CHARGE_PLUS)
 		{
-			TRACE("power by button -> power on %d",0);
+			//TRACE("power by button -> power on %d",0);
 			setPowerOn();
 		}
 	}

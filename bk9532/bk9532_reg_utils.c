@@ -10,11 +10,11 @@
 WORD bk9532_get_rf_signal(WORD bus)
 {
     DWORD reg_rf_signal;
-    if (bk9532_reg_read(bus, BK9532_REG_TX_SIGNAL, &reg_rf_signal) == I2C_OK)
-    {
-        if ((reg_rf_signal & BK9532_REG_TX_SIGNAL_MASK) == BK9532_REG_TX_SIGNAL_MASK)
-            return 1; // no signal
-    }
+    if (bk9532_reg_read(bus, BK9532_REG_TX_SIGNAL, &reg_rf_signal) != I2C_OK)
+        return 1; // [MISAM] doc I2C loi = khong xac nhan duoc song: coi nhu mat song (truoc day coi la CO song,
+                  // nen loi bus giu icon mic "da ket noi" va lam bat nham mic luc do tan so)
+    if ((reg_rf_signal & BK9532_REG_TX_SIGNAL_MASK) == BK9532_REG_TX_SIGNAL_MASK)
+        return 1; // no signal
     //TRACE("bk9532_rf_get_signal %x", reg_rf_signal);
     return 0;
 }
@@ -33,9 +33,14 @@ WORD bk9532_get_idcode(WORD bus, DWORD *idcode)
 #define BK9532_REG_XTAL 0x38
 #define BK9532_REG_XTAL_SHIFT 24
 #define BK9532_REG_XTAL_MASK 0x7F
+#define BK9532_REG_XTAL_SYNC_WORD 0x00D7D5F7UL   // = 24 bit thap cua REG38 trong g_bk9532_rom
 WORD bk9532_set_xtal_adj_cfg(WORD bus, WORD xtal_adj)
 {
-    return bk9532_reg_and_mask_or_flag(bus, BK9532_REG_XTAL, ~((DWORD)BK9532_REG_XTAL_MASK << BK9532_REG_XTAL_SHIFT), (DWORD)xtal_adj << BK9532_REG_XTAL_SHIFT);
+    /* [MISAM] (theo MiR) thanh ghi 0x38 chua ca xtal (bit 30..24) lan sync word (bit 23..0, 0xD7D5F7).
+     * Ham nay chay moi 20ms khi dang do song: doc-sua-ghi ma doc I2C sai 1 bit la ghi hong sync word
+     * -> mic mat ket noi tu do. Ghi thang ca thanh ghi (bit 31 = 0 nhu g_bk9532_rom), khong doc lai. */
+    return bk9532_reg_write(bus, BK9532_REG_XTAL,
+                            (((DWORD)xtal_adj & BK9532_REG_XTAL_MASK) << BK9532_REG_XTAL_SHIFT) | BK9532_REG_XTAL_SYNC_WORD);
 }
 
 #define BK9532_REG_AFC 0x3F

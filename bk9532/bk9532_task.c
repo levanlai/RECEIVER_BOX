@@ -260,17 +260,28 @@ static WORD bk9532_rf_detect_signal(WORD bus) {
  * @param bus  channel
  * @return WORD  1: have tx signal -1: lost tx signal
  */
+/* [MISAM] (theo MiR) dang dem mat song ma thay song tro lai: song phai co LIEN TUC MONITOR_RECOVER_MS moi huy
+ * bo dem. Truoc day 1 mau nhieu le (lay mau moi 10ms) sau khi tat mic la dem lai tu dau -> icon mic ket
+ * "da ket noi" rat lau. */
+#define MONITOR_RECOVER_MS 100
+static WORD s_mon_lost[BK9532_MAX_CHANNELS] = {0, 0};
+static WORD s_mon_good[BK9532_MAX_CHANNELS] = {0, 0};
+
 static WORD bk9532_rf_monitor(WORD bus) {
   WORD state = 1;
   if (bk9532_get_rf_signal(bus) != 0) // no signal
   {
+    s_mon_good[bus] = 0;
+    if (!s_mon_lost[bus]) {
+      s_mon_lost[bus] = TRUE;
+      g_bk9532_rf_ctx[bus].last_time_freq_change = 0;   // moc bat dau mat song
+    }
     // TRACE(" bk9532_rf_monitor lost signal detect %d",
     // g_rf_afc[bus].last_time_tune);
     if (g_rf_afc[bus].opened) {
       if (bk9532_set_afc(bus, FALSE) == BK9532_PASS) {
         g_rf_afc[bus].opened = FALSE;
       }
-      g_bk9532_rf_ctx[bus].last_time_freq_change = 0;
       g_rf_afc[bus].last_time_tune = 0; // reset tune timer
     }
 
@@ -298,6 +309,10 @@ static WORD bk9532_rf_monitor(WORD bus) {
       if (bk9532_set_afc(bus, TRUE) == BK9532_PASS) {
         g_rf_afc[bus].opened = TRUE;
       }
+    }
+    if (s_mon_lost[bus] && bk9532_timeout(++s_mon_good[bus], MONITOR_RECOVER_MS - BK9532_STEP_MS)) {
+      s_mon_lost[bus] = FALSE;   // song on dinh tro lai: huy bo dem mat song
+      s_mon_good[bus] = 0;
     }
   }
   return state;
@@ -438,6 +453,9 @@ WORD bk9532_rf_sync_idcode_handle(WORD bus, DWORD *idcode) {
             bus, BK9532_PAIR_IDCODE, g_bk9532_rf_ctx[bus].pair_freq, FALSE) ==
         0) {
       g_bk9532_rf_ctx[bus].state = BK9532_RF_STATE_SYNC_IDCODE;
+      // [MISAM] nhan lai du 7 phan idcode cua mic dang ghep. Truoc day co chi xoa luc khoi dong: tu lan ghep
+      // thu 2 vua bat duoc song la "ghep xong" ngay voi idcode cu (mic moi khong ghep duoc).
+      g_bk9532_rf_ctx[bus].pair_idc_flag = 0;
     }
     break;
   case BK9532_RF_STATE_SYNC_IDCODE:
@@ -476,6 +494,24 @@ WORD bk9532_rf_sync_idcode_handle(WORD bus, DWORD *idcode) {
  * @param bus channel
  * @return WORD
  */
+/* [MISAM] TRUE: vua bat duoc song mic o rf_freq (CONNECTED). Mat song thi thu lai dung tan so do vai lan roi xoa co,
+ * sau do moi do tan so khac. */
+static WORD s_rf_locked[BK9532_MAX_CHANNELS] = {0, 0};
+
+/* [MISAM] ghep doi theo yeu cau (menu PAIR MIC tren BP, CMD_MIC_PAIR=1): ca 2 kenh vao lai buoc ghep doi va
+ * thu lai lien tuc (moi lan BK9532_PAIRING_TIMEOUT) cho toi khi BP dong cua so (CMD_MIC_PAIR=0) hoac
+ * qua USER_PAIR_MAX_MS. Ghep duoc kenh nao thi bao BP ngay CMD_MIC_PAIR=bus. Kenh khong ghep duoc thi khi
+ * dong cua so se nap lai idcode cu tu flash nhu luc khoi dong. */
+#define USER_PAIR_MAX_MS 35000
+/* [MISAM] icon mic: ghep xong la bao co mic ngay, GIU PAIR_HOLD_MS ke tu luc ghep xong
+ * (cho do tan so); sau do bao dung trang thai song, ke ca khi cua so PAIR MIC con mo. BP tu giu icon du 15s
+ * (MIC_ICON_HOLD_MS, ssd1306.c) nen so nay phai nho hon 15s. */
+#define PAIR_HOLD_MS 5000
+extern WORD iFirstPowerOn;   // main.c: vua bat may, ngo ra con mute
+extern WORD iUartMvAlive;    // uart.c: da nhan lenh tu BP
+static WORD s_user_pair = FALSE;
+static DWORD s_user_pair_ticks = 0;
+
 static WORD bk9532_rf_scan_frequency_handle(WORD bus) {
   WORD ret = 1;
   static WORD cnt_indicate[BK9532_MAX_CHANNELS] = {0, 0};
@@ -486,19 +522,18 @@ static WORD bk9532_rf_scan_frequency_handle(WORD bus) {
     // TRACE("channel over range", bus);
     return ret;
   }
-  if (g_bk9532_rf_ctx[bus].pair_ok) {
+  if (g_bk9532_rf_ctx[bus].pair_ok &&
+      bk9532_timeout(g_bk9532_rf_ctx[bus].pair_ok_cnt, PAIR_HOLD_MS)) {
+    TRACE("clear time pair ok, bus=%d", bus);
+    g_bk9532_rf_ctx[bus].pair_ok = FALSE;   // tu day khong co song la tat icon (case TIMEOUT)
+  }
+  if (g_bk9532_rf_ctx[bus].pair_ok)
     g_bk9532_rf_ctx[bus].pair_ok_cnt++;
-    if (g_bk9532_rf_ctx[bus].pair_ok_cnt > 2000 &&
-        g_bk9532_rf_ctx[bus].isendPaired) {
-      uart_send_cmd(CMD_MIC_PAIR, bus);
-      g_bk9532_rf_ctx[bus].isendPaired = FALSE;
-    }
-    if (g_bk9532_rf_ctx[bus].pair_ok_cnt >
-        4000) // check timeout 40s after pair ok
-    {
-      TRACE("clear time pair ok, bus=%d", bus);
-      g_bk9532_rf_ctx[bus].pair_ok = FALSE;
-    }
+  // [MISAM] bao BP ghep xong (BP phat tieng MIC_PAIR). Ghep luc vua bat may: doi BP da chay (da nhan lenh tu BP) va
+  // SAM da bo mute ngo ra (iFirstPowerOn, main.c) roi moi bao, neu khong se mat tieng bao
+  if (g_bk9532_rf_ctx[bus].isendPaired && iUartMvAlive && !iFirstPowerOn) {
+    uart_send_cmd(CMD_MIC_PAIR, bus);
+    g_bk9532_rf_ctx[bus].isendPaired = FALSE;
   }
 
   g_bk9532_rf_ctx[bus].last_time_freq_change += 1;
@@ -517,6 +552,9 @@ static WORD bk9532_rf_scan_frequency_handle(WORD bus) {
       g_bk9532_rf_ctx[bus].state = BK9532_RF_STATE_CONNECTED;
       bk9532_rf_indicate_onoff(bus, TRUE);
       g_bk9532_rf_ctx[bus].is_connected = TRUE;
+      s_rf_locked[bus] = TRUE;
+      s_mon_lost[bus] = FALSE;
+      s_mon_good[bus] = 0;
       check_mics_connect(FALSE);
       // bk9532_flash_save_freq(bus, g_bk9532_rf_ctx[bus].rf_freq);
       // callback connected to tx device//
@@ -603,7 +641,10 @@ static WORD bk9532_rf_scan_frequency_handle(WORD bus) {
     static WORD lost_retry_cnt[BK9532_MAX_CHANNELS] = {0, 0};
     ret = -1;
 
-    if (g_bk9532_rf_ctx[bus].is_connected) {
+    // [MISAM] chi giu tan so khi da THAT SU bat duoc song (s_rf_locked). Vua ghep doi xong is_connected cung = TRUE
+    // (de hien icon) nhung chua biet tan so cua mic: neu giu 1 tan so thi ghep xong khong co tieng
+    if (s_rf_locked[bus]) {
+      s_rf_locked[bus] = FALSE;   // icon con duoc giu (pair_ok): lan TIMEOUT sau khong nap lai bo dem nay
       // Just lost connection! Heavily prioritize the last known good frequency.
       // Retry scanning this exact frequency 3 times (~450ms) before hopping.
       lost_retry_cnt[bus] = 3; 
@@ -652,6 +693,11 @@ WORD last_time_freq_change;
 void bk9532_task_handler(WORD bus) {
   // static state_machine[BK9532_MAX_CHANNELS] = {0, 0};
   int state;
+  if (s_user_pair && bus == 0 &&
+      bk9532_timeout(++s_user_pair_ticks, USER_PAIR_MAX_MS)) {
+   // TRACE("user pair timeout %d", 0);
+    s_user_pair = FALSE;
+  }
   switch (state_pair[bus]) {
   case 0: // get idcode //
     /*if(bk9532_rf_sync_idcode_handle(bus, &g_bk9532_rf_ctx[bus].pair_idc) == 0)
@@ -677,9 +723,18 @@ void bk9532_task_handler(WORD bus) {
         check_mics_connect(FALSE);
         g_bk9532_rf_ctx[bus].pair_ok = TRUE;
         g_bk9532_rf_ctx[bus].pair_ok_cnt = 0;
+        s_rf_locked[bus] = FALSE;
+        g_bk9532_rf_ctx[bus].last_time_freq_change = 0;   // do tan so dau tien du thoi gian (truoc day con so dem cua luc ghep -> bo qua ngay)
         g_bk9532_rf_ctx[bus].isendPaired = TRUE;
+        if (s_user_pair) {
+          // BP dang hien popup dem nguoc: bao ngay (khong cho pair_ok_cnt nhu luc khoi dong)
+          uart_send_cmd(CMD_MIC_PAIR, bus);
+          g_bk9532_rf_ctx[bus].isendPaired = FALSE;
+        }
         state_pair[bus] = 1;
         // uart_send_cmd(CMD_MIC_PAIR, bus);
+      } else if (s_user_pair) {
+        // dang trong cua so ghep doi: thu lai (sync_idcode da ve CHANGE_FREQ, dem lai tu 0)
       } else {
         // load idcode from rom //
 
@@ -720,8 +775,52 @@ void bk9532_mic_reset_pair(void) {
 
   g_bk9532_rf_ctx[I2C_PORT_MIC1].iModeSleep = FALSE;
   g_bk9532_rf_ctx[I2C_PORT_MIC2].iModeSleep = FALSE;
+  // [MISAM] (theo MiR) dang ghep doi lai thi khong con ket noi: xoa trang thai cu, neu khong luc bat may
+  // syncDataToPanel bao icon mic "da ket noi" trong luc chua co song
+  g_bk9532_rf_ctx[I2C_PORT_MIC1].is_connected = FALSE;
+  g_bk9532_rf_ctx[I2C_PORT_MIC2].is_connected = FALSE;
+  g_bk9532_rf_ctx[I2C_PORT_MIC1].pair_ok = FALSE;
+  g_bk9532_rf_ctx[I2C_PORT_MIC2].pair_ok = FALSE;
+  g_bk9532_rf_ctx[I2C_PORT_MIC1].isendPaired = FALSE;
+  g_bk9532_rf_ctx[I2C_PORT_MIC2].isendPaired = FALSE;
+  // tat may giua luc dang ghep (cam sac: SAM van con dien): dong cua so ghep, neu khong lan bat sau cu ghep lai toi
+  // het USER_PAIR_MAX_MS, mic cu khong ket noi duoc
+  s_user_pair = FALSE;
+  s_user_pair_ticks = 0;
+  s_rf_locked[I2C_PORT_MIC1] = FALSE;
+  s_rf_locked[I2C_PORT_MIC2] = FALSE;
+  g_bk9532_rf_ctx[I2C_PORT_MIC1].state = BK9532_RF_STATE_CHANGE_FREQ;
+  g_bk9532_rf_ctx[I2C_PORT_MIC2].state = BK9532_RF_STATE_CHANGE_FREQ;
+  g_bk9532_rf_ctx[I2C_PORT_MIC1].last_time_freq_change = 0;
+  g_bk9532_rf_ctx[I2C_PORT_MIC2].last_time_freq_change = 0;
   // bk9532_rf_param_init(0);
   // bk9532_rf_param_init(1);
+}
+
+/* [MISAM] BP -> SAM CMD_MIC_PAIR: on = 1 mo cua so ghep doi, 0 dong */
+void bk9532_mic_user_pair(WORD on) {
+  WORD bus;
+  TRACE("bk9532_mic_user_pair %d", on);
+  if (!on) {
+    s_user_pair = FALSE;
+    return;
+  }
+  s_user_pair = TRUE;
+  s_user_pair_ticks = 0;
+  for (bus = 0; bus < BK9532_MAX_CHANNELS; bus++) {
+    if (g_bk9532_rf_ctx[bus].iModeSleep)
+      BK9532_Exit_SoftSleep(bus);   // chip dang ngu (ENABLE_SLEEP_BK): bat lai RF truoc khi ghep
+    state_pair[bus] = 0;
+    state_machine[bus] = 0;
+    g_bk9532_rf_ctx[bus].state = BK9532_RF_STATE_CHANGE_FREQ;
+    g_bk9532_rf_ctx[bus].last_time_freq_change = 0;
+    g_bk9532_rf_ctx[bus].iModeSleep = FALSE;
+    g_bk9532_rf_ctx[bus].is_connected = FALSE;  // dang ghep doi: mat am thanh kenh nay
+    g_bk9532_rf_ctx[bus].pair_ok = FALSE;
+    g_bk9532_rf_ctx[bus].isendPaired = FALSE;
+    s_rf_locked[bus] = FALSE;
+  }
+  check_mics_connect(FALSE);
 }
 
 DWORD bk9532_get_ID_pair(WORD bus) {

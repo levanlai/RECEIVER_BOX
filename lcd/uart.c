@@ -89,6 +89,7 @@ void uart1_send_cmd(WORD cmd, WORD value)
 	// uart1_send_byte((value) & 0xFF);
 }
 
+WORD iUartMvAlive=FALSE;	// [MISAM] da nhan lenh tu BP (BP da khoi dong xong UART)
 WORD HandleUart1Data(_SYS_CCB_USER_P dummy, WORD data)
 {
 	//A5 5A FC 03 14 00 00 16: power off
@@ -142,6 +143,7 @@ WORD HandleUart1Data(_SYS_CCB_USER_P dummy, WORD data)
 			break;
 		case 7:	
 			if (iDataCnt==7 && data == PACK_STOP_CODE){
+				iUartMvAlive=TRUE;
 				uart_cmd_parse(uart1_data.cmd, uart1_data.value,FALSE);
 			}
 				iDataCnt = 0;
@@ -203,6 +205,11 @@ void uart_cmd_parse(WORD cmd, WORD value,WORD iInit)
 		{		
 			case CMD_POWER:				
 				main_sendCmdPower();	
+				break;
+			case CMD_MIC_PAIR:
+				// [MISAM] menu PAIR MIC tren BP: 1 mo cua so ghep doi (popup dem nguoc), 0 dong
+				TRACE("CMD_MIC_PAIR =%x",value);
+				bk9532_mic_user_pair(value ? 1 : 0);
 				break;
 			case CMD_SET_OFF:
 				TRACE("CMD_SET_OFF =%x",value);	
@@ -373,27 +380,12 @@ void uart_cmd_parse(WORD cmd, WORD value,WORD iInit)
 				break;		
 					
 			case CMD_MIC_EFFECT:
-				if(value==TURN_OFF)
-				{
-					_LiveMic_MixN_LinearGainValue(dsp[DSP2_LIVEMIC], dsp2pcs[8],0, 0);
-					_LiveMic_MixN_LinearGainValue(dsp[DSP2_LIVEMIC], dsp2pcs[8],1, 0);
-					
-					_LiveMic_MixN_LinearGainValue(dsp[DSP1_LIVEMIC], dsp1pcs[8],0, 0);
-					_LiveMic_MixN_LinearGainValue(dsp[DSP1_LIVEMIC], dsp1pcs[8],1, 0);
-
-					_LiveMic_MixN_LinearGainValue(dsp[DSP4_LIVEMIC], dsp4pcs[5],0, 0);
-					_LiveMic_MixN_LinearGainValue(dsp[DSP4_LIVEMIC], dsp4pcs[5],1, 0);
-				}else
-				{					
-					_LiveMic_MixN_LinearGainValue(dsp[DSP2_LIVEMIC], dsp2pcs[8],0, GAIN_0_SAM);
-					_LiveMic_MixN_LinearGainValue(dsp[DSP2_LIVEMIC], dsp2pcs[8],1, GAIN_0_SAM);
-					
-					_LiveMic_MixN_LinearGainValue(dsp[DSP1_LIVEMIC], dsp1pcs[8],0, GAIN_0_SAM);
-					_LiveMic_MixN_LinearGainValue(dsp[DSP1_LIVEMIC], dsp1pcs[8],1, GAIN_0_SAM);
-
-					_LiveMic_MixN_LinearGainValue(dsp[DSP4_LIVEMIC], dsp4pcs[5],0, GAIN_0_SAM);
-					_LiveMic_MixN_LinearGainValue(dsp[DSP4_LIVEMIC], dsp4pcs[5],1, GAIN_0_SAM);
-				}
+				// value = gain tuyen tinh MV da quy doi : 0 = tat, 0x2000 = 0dB, 0x4026 = +6dB (max MV gui)
+				if(value>0x7FFF)
+					value=0x7FFF;
+				_LiveMic_MixN_LinearGainValue(dsp[DSP4_LIVEMIC], dsp4pcs[5],0, value);
+				_LiveMic_MixN_LinearGainValue(dsp[DSP4_LIVEMIC], dsp4pcs[5],1, value);
+				_LiveMic_MixN_LinearGainValue(dsp[DSP4_LIVEMIC], dsp4pcs[5],3, value);
 				break;	
 													
 			case CMD_MIC_FBC:
